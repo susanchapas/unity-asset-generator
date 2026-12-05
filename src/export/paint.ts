@@ -18,7 +18,8 @@ function colorAttribute(count: number, hex: string): Float32BufferAttribute {
 
 /** Group named after the asset with one named Mesh per part. Geometry is cloned, the input stays untouched. */
 export function paintAsset(asset: BuiltAsset, palette: string[], mode: Settings['materialMode']): Group {
-  const material = new MeshStandardMaterial({ flatShading: true, roughness: 1, metalness: 0, name: 'palette' })
+  const smooth = Boolean(asset.smooth)
+  const material = new MeshStandardMaterial({ flatShading: !smooth, roughness: smooth ? 0.78 : 1, metalness: 0, name: 'palette' })
   if (mode === 'texture') material.map = createPaletteTexture(palette)
   else material.vertexColors = true
 

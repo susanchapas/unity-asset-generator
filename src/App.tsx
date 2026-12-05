@@ -3,15 +3,19 @@ import { ContactShadows, Grid, OrbitControls, TransformControls } from '@react-t
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Box3, EdgesGeometry, MathUtils, Matrix4, Mesh, Sphere, Vector3, type Group, type LineSegments, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three'
 import { downloadBlob, exportGlb, exportObjZip, paintAsset, sanitizeFileName } from './export'
+import { buildPromptCalibration, formatCalibrationSummary } from './gemini/calibration'
 import { requestSpec } from './gemini/client'
 import { buildAsset } from './geometry'
-import { assetSpecSchema, type AssetSpec, type Part } from './spec/schema'
-import { defaultSettings, platformBudgets, type ReferenceImage, type Settings } from './spec/contracts'
+import { assetSpecSchema, assetTypes, maxPartsByAssetType, type AssetSpec, type Part } from './spec/schema'
+import { defaultSettings, getPlatformBudget, platformBudgets, type ReferenceImage, type Settings } from './spec/contracts'
 import { formatBytes } from './ui/format'
 import { imageUrl, loadReferenceImage } from './ui/referenceImage'
 import crate from './spec/samples/crate.json'
+import knight from './spec/samples/knight.json'
 import lamp from './spec/samples/lamp.json'
 import mug from './spec/samples/mug.json'
+import puppy from './spec/samples/puppy.json'
+import robot from './spec/samples/robot.json'
 import rock from './spec/samples/rock.json'
 import tree from './spec/samples/tree.json'
 import axesIcon from './assets/icons/axes.svg'
@@ -44,17 +48,20 @@ import sparklesIcon from './assets/icons/sparkles.svg'
 import zoomInIcon from './assets/icons/zoom-in.svg'
 import zoomOutIcon from './assets/icons/zoom-out.svg'
 
-type SampleKey = 'crate' | 'mug' | 'tree' | 'lamp' | 'rock'
+type SampleKey = 'crate' | 'mug' | 'tree' | 'lamp' | 'rock' | 'knight' | 'robot' | 'puppy'
 const samples: Record<SampleKey, AssetSpec> = {
   crate: assetSpecSchema.parse(crate),
   mug: assetSpecSchema.parse(mug),
   tree: assetSpecSchema.parse(tree),
   lamp: assetSpecSchema.parse(lamp),
   rock: assetSpecSchema.parse(rock),
+  knight: assetSpecSchema.parse(knight),
+  robot: assetSpecSchema.parse(robot),
+  puppy: assetSpecSchema.parse(puppy),
 }
 type Format = 'glb' | 'obj' | 'json'
 const formats: Record<Format, string> = { glb: 'GLB', obj: 'OBJ', json: 'JSON' }
-type Message = { role: 'user' | 'forma'; text: string; image?: ReferenceImage; meta?: string; error?: boolean }
+type Message = { role: 'user' | 'forma'; text: string; image?: ReferenceImage; calibration?: string; meta?: string; error?: boolean }
 type Vec3 = [number, number, number]
 const views: Record<'home' | 'front' | 'side' | 'top', Vec3> = { home: [4.3, 3.3, 5.2], front: [0, 0, 1], side: [1, 0, 0], top: [0, 1, 0.001] }
 type TransformMode = 'translate' | 'rotate' | 'scale'
@@ -246,39 +253,74 @@ export default function App() {
   const [image, setImage] = useState<ReferenceImage | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [settings, setSettings] = useState<Settings>(defaultSettings)
+  const [showCalibratedPrompt, setShowCalibratedPrompt] = useState(false)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [format, setFormat] = useState<Format>('glb')
   const [glbSize, setGlbSize] = useState<{ object: Object3D; bytes: number } | null>(null)
+  const promptInputRef = useRef<HTMLTextAreaElement>(null)
+  const requestControllerRef = useRef<AbortController | null>(null)
+  const chatSessionRef = useRef(0)
+  const canClearChat = busy || messages.length > 0 || prompt.length > 0 || image !== null
   const asset = useMemo(() => buildAsset(spec, settings), [spec, settings])
   const object = useMemo(() => paintAsset(asset, spec.palette, settings.materialMode), [asset, spec.palette, settings.materialMode])
+  const calibration = useMemo(() => buildPromptCalibration(prompt, settings, Boolean(image)), [prompt, settings, image])
   const { triangles, budget } = asset
+  const targetBudget = getPlatformBudget(settings.platform, settings.assetType)
+  const visibleSampleKeys = (Object.keys(samples) as SampleKey[]).filter((key) => samples[key].assetType === settings.assetType)
   const overBudget = triangles > budget
   const fileName = sanitizeFileName(spec.name)
   const bytes = glbSize?.object === object ? glbSize.bytes : null
   const materialLabel = settings.materialMode === 'texture' ? 'Palette texture' : 'Vertex color'
   useEffect(() => { exportGlb(object).then((blob) => setGlbSize({ object, bytes: blob.size }), () => {}) }, [object])
+  useEffect(() => () => requestControllerRef.current?.abort(), [])
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) => setSettings((current) => ({ ...current, [key]: value }))
   const loadSpec = (next: AssetSpec) => { setSpec(next); setPartIndex(null); setAssetId((n) => n + 1) }
-  const chooseSample = (key: SampleKey) => { setSelected(key); loadSpec(samples[key]); setNotice('') }
+  const chooseSample = (key: SampleKey) => {
+    setSelected(key)
+    loadSpec(samples[key])
+    update('assetType', samples[key].assetType)
+    setNotice('')
+  }
   const editPart = (index: number, edit: PartEdit) => {
     setSpec((current) => ({ ...current, parts: current.parts.map((part, i) => (i === index ? { ...part, ...edit } : part)) }))
     setSelected(null)
+  }
+  const clearChat = () => {
+    chatSessionRef.current += 1
+    requestControllerRef.current?.abort()
+    requestControllerRef.current = null
+    setBusy(false)
+    setMessages([])
+    setPrompt('')
+    setImage(null)
+    setNotice('Started a new chat')
+    promptInputRef.current?.focus()
   }
   const generate = async (event?: FormEvent) => {
     event?.preventDefault()
     const text = prompt.trim()
     if (busy || (!text && !image)) return
     const started = performance.now()
+    const session = chatSessionRef.current
+    const controller = new AbortController()
+    requestControllerRef.current = controller
+    const requestImage = image ?? undefined
+    const requestCalibration = buildPromptCalibration(text, settings, Boolean(requestImage))
     setBusy(true); setPrompt(''); setImage(null); setNotice('')
-    setMessages((current) => [...current, { role: 'user', text, image: image ?? undefined }])
+    setMessages((current) => [...current, { role: 'user', text, image: requestImage, calibration: formatCalibrationSummary(requestCalibration, settings) }])
     try {
-      const next = await requestSpec(text, settings, image ?? undefined)
+      const next = await requestSpec(text, settings, requestImage, requestCalibration, controller.signal)
+      if (chatSessionRef.current !== session || controller.signal.aborted) return
       loadSpec(next); setSelected(null)
       setMessages((current) => [...current, { role: 'forma', text: `${next.name} is ready: ${next.parts.length} parts, ${next.palette.length} colors.`, meta: `created · ${Math.round((performance.now() - started) / 1000)}s` }])
     } catch (e) {
+      if (chatSessionRef.current !== session || controller.signal.aborted) return
       setMessages((current) => [...current, { role: 'forma', text: e instanceof Error ? e.message : String(e), error: true }])
-    } finally { setBusy(false) }
+    } finally {
+      if (requestControllerRef.current === controller) requestControllerRef.current = null
+      if (chatSessionRef.current === session) setBusy(false)
+    }
   }
   const attach = async (file: File | undefined) => {
     if (!file) return
@@ -295,31 +337,69 @@ export default function App() {
   return <main className="app">
     <header className="appbar">
       <div className="brand"><span className="brand-mark"><Icon src={brandIcon} size={18} /></span><span className="brand-name">forma</span><span className="brand-tag">STUDIO</span></div>
-      <div className="breadcrumb"><Icon src={folderIcon} /><span>Unity props</span><span>/</span><b>{spec.name}</b></div>
+      <div className="breadcrumb"><Icon src={folderIcon} /><span>{spec.assetType === 'character' ? 'Unity characters' : 'Unity props'}</span><span>/</span><b>{spec.name}</b></div>
     </header>
 
     <aside className="panel create">
-      <div className="panel-heading"><span className="title"><Icon src={sparklesIcon} />Create</span></div>
+      <div className="panel-heading">
+        <span className="title"><Icon src={sparklesIcon} />Create</span>
+        <button
+          type="button"
+          className="panel-action"
+          onClick={clearChat}
+          disabled={!canClearChat}
+          aria-label="Clear prompt and start a new chat"
+          title="Clear prompt and start a new chat"
+        >
+          <Icon src={rotateIcon} size={11} />
+          Clear prompt
+        </button>
+      </div>
       <div className="conversation">
         <div className="session"><span>SESSION · {messages.filter((m) => m.role === 'user').length} PROMPTS</span></div>
-        {messages.length === 0 && <div className="message forma"><span className="author"><Icon src={boxSmallIcon} size={12} />Forma</span><p>Describe a game-ready prop and I will build a low-poly mesh for Unity. Pick a sample below the preview to start from one.</p></div>}
+        {messages.length === 0 && <div className="message forma"><span className="author"><Icon src={boxSmallIcon} size={12} />Forma</span><p>Describe a game-ready prop or character and I will build a low-poly mesh for Unity. Pick a sample below the preview to start from one.</p></div>}
         {messages.map((m, i) => m.role === 'user'
-          ? <div key={i} className="message"><span className="author">You</span><div className="bubble">{m.image && <img className="reference" src={imageUrl(m.image)} alt="Reference" />}{m.text && <p>{m.text}</p>}</div></div>
+          ? <div key={i} className="message"><span className="author">You</span><div className="bubble">{m.image && <img className="reference" src={imageUrl(m.image)} alt="Reference" />}{m.text && <p>{m.text}</p>}</div>{m.calibration && <span className="receipt calibration-receipt">{m.calibration}</span>}</div>
           : <div key={i} className="message forma"><span className="author"><Icon src={boxSmallIcon} size={12} />Forma</span><p className={m.error ? 'bad' : ''}>{m.text}</p>{m.meta && <span className="receipt"><Icon src={checkIcon} size={12} />{m.meta}</span>}</div>)}
         {busy && <div className="activity"><img className="spin" src={loaderLimeIcon} width={13} height={13} alt="" />Generating your asset…</div>}
       </div>
       <form className="composer" onSubmit={generate}>
-        <div className="context"><span>{settings.platform} target</span><span className="mono">{budget.toLocaleString()} TRIS</span></div>
+        <div className="calibration">
+          <div className="calibration-head">
+            <span className="calibration-title"><Icon src={slidersIcon} size={11} />Inspector calibration</span>
+            <div className="calibration-actions">
+              <span className="mono">{targetBudget.toLocaleString()} TRIS</span>
+              <button
+                type="button"
+                className="calibration-toggle mono"
+                aria-expanded={showCalibratedPrompt}
+                onClick={() => setShowCalibratedPrompt((open) => !open)}
+              >
+                {showCalibratedPrompt ? 'Hide prompt' : 'Inspect'}
+              </button>
+            </div>
+          </div>
+          <div className="calibration-chips mono">
+            <span className="chip accent">{settings.assetType} · {settings.platform}</span>
+            <span className="chip">detail {Math.round(settings.detail * 100)} · {calibration.tags.detail}</span>
+            <span className="chip">{calibration.tags.roundness} {Math.round(settings.roundness * 100)}</span>
+            <span className="chip">{calibration.tags.surface} {Math.round(settings.jitter * 100)}</span>
+            <span className="chip">{calibration.tags.palette} palette</span>
+            <span className="chip">{calibration.tags.material}</span>
+            <span className="chip">seed {settings.seed}</span>
+          </div>
+          {showCalibratedPrompt && <pre className="calibration-preview mono" aria-label="Calibrated prompt preview">{calibration.calibratedPrompt}</pre>}
+        </div>
         <div className="prompt-input">
           {image && <div className="attachment"><img src={imageUrl(image)} alt="Reference" /><button type="button" onClick={() => setImage(null)} aria-label="Remove reference image">×</button></div>}
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) generate() }} aria-label="Asset prompt" placeholder={image ? 'Describe the prop in the image (optional)…' : 'Describe a game-ready prop…'} />
+          <textarea ref={promptInputRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) generate() }} aria-label="Asset prompt" placeholder={image ? `Describe the ${settings.assetType} in the image (optional)…` : `Describe a game-ready ${settings.assetType}…`} />
           <div className="prompt-actions">
             <label className="icon-button" aria-label="Attach reference image" title="Attach reference image"><Icon src={imageIcon} size={14} /><input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { attach(e.target.files?.[0]); e.target.value = '' }} /></label>
             <span className="mono">⌘ ↵</span>
           </div>
         </div>
         <button type="submit" className="primary" disabled={busy || (!prompt.trim() && !image)}><Icon src={sparklesDarkIcon} size={16} />{busy ? 'Generating…' : 'Generate asset'}</button>
-        <div className="cost mono"><span>Seed {settings.seed}</span><span>{settings.paletteStyle} palette</span></div>
+        <div className="cost mono"><span>Calibrated via inspector</span><span>{maxPartsByAssetType[settings.assetType]} max parts</span></div>
       </form>
     </aside>
 
@@ -330,8 +410,8 @@ export default function App() {
       </div>
       <Stage object={object} spec={spec} assetId={assetId} offset={asset.pivotOffset} triangles={triangles} budget={budget} materialLabel={materialLabel} busy={busy} partIndex={partIndex} onSelectPart={setPartIndex} onEditPart={editPart} />
       <div className="samples">
-        <div className="samples-heading"><b>Samples</b><span className="mono">{String(Object.keys(samples).length).padStart(2, '0')}</span></div>
-        <div className="sample-row">{(Object.keys(samples) as SampleKey[]).map((key) => {
+        <div className="samples-heading"><b>{settings.assetType === 'character' ? 'Character samples' : 'Prop samples'}</b><span className="mono">{String(visibleSampleKeys.length).padStart(2, '0')}</span></div>
+        <div className="sample-row">{visibleSampleKeys.map((key) => {
           const sample = samples[key]
           return <button key={key} className={`sample${selected === key ? ' current' : ''}`} onClick={() => chooseSample(key)}>
             <span className="thumb">{sample.palette.slice(0, 4).map((color) => <i key={color} style={{ background: color }} />)}</span>
@@ -344,21 +424,37 @@ export default function App() {
     <aside className="panel inspector">
       <div className="panel-heading"><span className="title">Asset inspector</span><span className="mono">{settings.platform.toUpperCase()} PRESET</span></div>
       <div className="inspector-scroll">
-        <div className="asset-type"><span className="mono">ASSET TYPE</span><div className="segmented"><button className="active">Prop</button><button disabled>Character</button></div></div>
-        <Category icon={shapesIcon} title="Shape & style" summary="CUSTOM" open>
+        <div className="inspector-calibration-note mono"><Icon src={sparklesIcon} size={11} /><span>Calibrates live preview &amp; next prompt</span></div>
+        <div className="asset-type">
+          <span className="mono">ASSET TYPE</span>
+          <div className="segmented">
+            {assetTypes.map((type) => (
+              <button
+                key={type}
+                type="button"
+                className={settings.assetType === type ? 'active' : ''}
+                aria-pressed={settings.assetType === type}
+                onClick={() => update('assetType', type)}
+              >
+                {type === 'prop' ? 'Prop' : 'Character'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Category icon={shapesIcon} title="Shape & style" summary={`${calibration.tags.roundness.toUpperCase()} · ${calibration.tags.detail.toUpperCase()}`} open>
           <Slider label="Detail" value={settings.detail} onChange={(v) => update('detail', v)} />
           <Slider label="Roundness" value={settings.roundness} onChange={(v) => update('roundness', v)} />
           <Slider label="Surface jitter" value={settings.jitter} onChange={(v) => update('jitter', v)} />
-          <Selector label="Platform"><select value={settings.platform} onChange={(e) => update('platform', e.target.value as Settings['platform'])}>{(Object.keys(platformBudgets) as Settings['platform'][]).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)} · {platformBudgets[p].toLocaleString()} tris</option>)}</select></Selector>
+          <Selector label="Platform"><select value={settings.platform} onChange={(e) => update('platform', e.target.value as Settings['platform'])}>{(Object.keys(platformBudgets) as Settings['platform'][]).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)} · {getPlatformBudget(p, settings.assetType).toLocaleString()} tris</option>)}</select></Selector>
         </Category>
-        <Category icon={paletteIcon} title="Palette & textures" summary={materialLabel.toUpperCase()} open>
+        <Category icon={paletteIcon} title="Palette & textures" summary={`${settings.paletteStyle.toUpperCase()} · ${calibration.tags.material.toUpperCase()}`} open>
           <div className="swatches">{spec.palette.map((color) => <i key={color} style={{ background: color }} title={color} />)}</div>
           <Selector label="Palette style"><select value={settings.paletteStyle} onChange={(e) => update('paletteStyle', e.target.value as Settings['paletteStyle'])}>{['auto', 'warm', 'cool', 'pastel', 'muted'].map((name) => <option key={name}>{name}</option>)}</select></Selector>
           <Selector label="Material"><select value={settings.materialMode} onChange={(e) => update('materialMode', e.target.value as Settings['materialMode'])}><option value="texture">Palette texture</option><option value="vertexColor">Vertex color</option></select></Selector>
         </Category>
         <Category icon={networkIcon} title="Geometry & topology" summary={`${triangles.toLocaleString()} / ${budget.toLocaleString()}`} bad={overBudget}>
           <div className="meter"><i className={overBudget ? 'bad' : ''} style={{ width: `${Math.min(100, (triangles / budget) * 100)}%` }} /></div>
-          <div className="parts">{spec.parts.map((part, i) => <button key={part.name} className={partIndex === i ? 'active' : ''} onClick={() => setPartIndex(partIndex === i ? null : i)}><i style={{ background: spec.palette[part.paletteIndex] }} /><span>{part.name}</span><small className="mono">{part.primitive}</small></button>)}</div>
+          <div className="parts">{spec.parts.map((part, i) => <button key={`${part.name}-${i}`} className={partIndex === i ? 'active' : ''} onClick={() => setPartIndex(partIndex === i ? null : i)}><i style={{ background: spec.palette[part.paletteIndex] }} /><span>{part.name}</span><small className="mono">{part.primitive}</small></button>)}</div>
         </Category>
         <Category icon={slidersIcon} title="Generation" summary={`SEED ${settings.seed}`}>
           <div className="param"><span>Seed</span>
@@ -377,7 +473,7 @@ export default function App() {
 
     <footer className="statusbar mono">
       <span className="engine"><i className={busy ? 'busy' : ''} />{busy ? 'GENERATING' : 'ENGINE ONLINE'}<b>Gemini</b></span>
-      <span role="status">{notice || 'Settings apply live · Your current asset stays intact'}</span>
+      <span role="status">{notice || 'Inspector calibrates preview & prompt · Your current asset stays intact'}</span>
       <span className="help"><Icon src={keyboardIcon} size={12} />⌘↵ Generate · R Reset view</span>
     </footer>
   </main>

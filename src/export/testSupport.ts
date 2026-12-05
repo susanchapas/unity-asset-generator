@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Euler, Matrix4, SphereGeometry, TorusGeometry } from 'three'
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Euler, Matrix4, SphereGeometry, TorusGeometry } from 'three'
 import type { BufferGeometry } from 'three'
 import type { BuiltAsset } from '../spec/contracts'
 import type { AssetSpec, Part } from '../spec/schema'
@@ -57,6 +57,11 @@ function partGeometry(part: Part): BufferGeometry {
       return new BoxGeometry(sx, sy, sz)
     case 'cylinder':
       return new CylinderGeometry(part.taper * 0.5, 0.5, 1, part.segments).scale(sx, sy, sz)
+    case 'capsule': {
+      const radius = Math.min(sx, sz) / 2
+      const length = Math.max(0, sy - 2 * radius)
+      return new CapsuleGeometry(radius, length, Math.max(2, Math.round(part.segments / 3)), part.segments)
+    }
     case 'sphere':
       return new SphereGeometry(0.5, part.segments, Math.max(2, part.segments - 1)).scale(sx, sy, sz)
     case 'torus':

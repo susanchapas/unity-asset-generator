@@ -1,6 +1,6 @@
 import { Box3, BufferGeometry, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { platformBudgets, type BuiltAsset, type BuiltPart, type Settings } from '../spec/contracts'
+import { getPlatformBudget, type BuiltAsset, type BuiltPart, type Settings } from '../spec/contracts'
 import type { AssetSpec, Part } from '../spec/schema'
 import { buildPrimitive } from './primitives'
 import { mulberry32 } from './prng'
@@ -55,7 +55,69 @@ function buildPart(part: Part, index: number, segments: number, settings: Settin
   return geometry
 }
 
-function applyPivot(geometries: BufferGeometry[], pivot: AssetSpec['pivot']) {
+/**
+ * Averages face normals at shared vertex positions within `creaseAngleDeg`.
+ * Keeps the geometry non-indexed so triangle counts and mergeParts remain unchanged.
+ */
+function computeSmoothNormals(geometry: BufferGeometry, creaseAngleDeg: number) {
+  geometry.computeVertexNormals()
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  const buckets = new Map<string, number[]>()
+
+  for (let i = 0; i < position.count; i++) {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1e4)).join()
+    let bucket = buckets.get(key)
+    if (!bucket) {
+      bucket = []
+      buckets.set(key, bucket)
+    }
+    bucket.push(i)
+  }
+
+  const faceNormals = new Float32Array(normal.array)
+  const cosLimit = creaseAngleDeg >= 180 ? -1 : Math.cos(MathUtils.degToRad(creaseAngleDeg))
+
+  for (const indices of buckets.values()) {
+    if (creaseAngleDeg >= 180) {
+      let nx = 0
+      let ny = 0
+      let nz = 0
+      for (const i of indices) {
+        nx += faceNormals[i * 3]
+        ny += faceNormals[i * 3 + 1]
+        nz += faceNormals[i * 3 + 2]
+      }
+      const len = Math.hypot(nx, ny, nz) || 1
+      for (const i of indices) normal.setXYZ(i, nx / len, ny / len, nz / len)
+      continue
+    }
+
+    for (const i of indices) {
+      const fx = faceNormals[i * 3]
+      const fy = faceNormals[i * 3 + 1]
+      const fz = faceNormals[i * 3 + 2]
+      let nx = 0
+      let ny = 0
+      let nz = 0
+      for (const j of indices) {
+        const jx = faceNormals[j * 3]
+        const jy = faceNormals[j * 3 + 1]
+        const jz = faceNormals[j * 3 + 2]
+        if (fx * jx + fy * jy + fz * jz >= cosLimit) {
+          nx += jx
+          ny += jy
+          nz += jz
+        }
+      }
+      const len = Math.hypot(nx, ny, nz) || 1
+      normal.setXYZ(i, nx / len, ny / len, nz / len)
+    }
+  }
+  normal.needsUpdate = true
+}
+
+function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpec['pivot'], smooth: boolean) {
   const bounds = new Box3()
   for (const geometry of geometries) {
     geometry.computeBoundingBox()
@@ -63,16 +125,19 @@ function applyPivot(geometries: BufferGeometry[], pivot: AssetSpec['pivot']) {
   }
   const center = bounds.getCenter(new Vector3())
   const offset = new Vector3(-center.x, pivot === 'center' ? -center.y : -bounds.min.y, -center.z)
-  for (const geometry of geometries) {
+  geometries.forEach((geometry, i) => {
     geometry.translate(offset.x, offset.y, offset.z)
-    geometry.computeVertexNormals()
-  }
+    const primitive = parts[i].primitive
+    if (!smooth || primitive === 'box') geometry.computeVertexNormals()
+    else if (primitive === 'cylinder') computeSmoothNormals(geometry, 60)
+    else computeSmoothNormals(geometry, 180)
+  })
   return offset.toArray()
 }
 
 /** Builds every part, then lowers segment counts of the largest parts until the platform budget is met. */
 export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
-  const budget = platformBudgets[settings.platform]
+  const budget = getPlatformBudget(settings.platform, spec.assetType)
   const segments = spec.parts.map((part) => scaledSegments(part, settings.detail))
   const geometries = spec.parts.map((part, i) => buildPart(part, i, segments[i], settings))
   const triangles = geometries.map(triangleCount)
@@ -90,9 +155,10 @@ export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
     triangles[target] = triangleCount(geometries[target])
   }
 
-  const pivotOffset = applyPivot(geometries, spec.pivot)
+  const smooth = settings.roundness >= 0.5
+  const pivotOffset = applyPivot(geometries, spec.parts, spec.pivot, smooth)
   const parts = spec.parts.map(({ name, paletteIndex }, i) => ({ name, paletteIndex, geometry: geometries[i] }))
-  return { name: spec.name, parts, triangles: total(), budget, pivotOffset }
+  return { name: spec.name, parts, triangles: total(), budget, pivotOffset, smooth }
 }
 
 export function mergeParts(parts: BuiltPart[]): BufferGeometry {

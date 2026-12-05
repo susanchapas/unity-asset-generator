@@ -87,4 +87,10 @@ describe.each(samples)('paintAsset $name', (spec) => {
     paintAsset(asset, spec.palette, 'texture')
     expect(asset.parts.every((part) => part.geometry.getAttribute('uv') === undefined)).toBe(true)
   })
+
+  it('uses smooth shading when asset.smooth is true', () => {
+    const smoothGroup = paintAsset({ ...asset, smooth: true }, spec.palette, 'texture')
+    const material = (smoothGroup.children[0] as Mesh).material
+    expect(material).toMatchObject({ flatShading: false, roughness: 0.78, metalness: 0 })
+  })
 })

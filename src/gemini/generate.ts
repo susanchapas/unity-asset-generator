@@ -1,16 +1,29 @@
-import type { Content, GoogleGenAI } from '@google/genai'
+import { ThinkingLevel, type Content, type GoogleGenAI } from '@google/genai'
 import { z } from 'zod'
-import type { ReferenceImage, Settings } from '../spec/contracts.ts'
+import type { PromptCalibration, ReferenceImage, Settings } from '../spec/contracts.ts'
 import { assetSpecSchema, type AssetSpec } from '../spec/schema.ts'
-import { buildSystemPrompt, buildUserPrompt } from './prompt.ts'
+import { buildPromptCalibration } from './calibration.ts'
+import { buildSystemPrompt } from './prompt.ts'
 
-export const model = 'gemini-2.5-flash'
+export const model = 'gemini-3.5-flash'
 
-export const { $schema: _, ...responseJsonSchema } = z.toJSONSchema(assetSpecSchema)
+/** Gemini rejects schemas with many bounds, so Zod enforces them after the response instead. */
+const unsupported = new Set(['$schema', 'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'pattern'])
+
+export const responseJsonSchema = JSON.parse(
+  JSON.stringify(z.toJSONSchema(assetSpecSchema), (key, value) => (unsupported.has(key) ? undefined : value)),
+)
 
 /** Asks Gemini for an asset spec, retrying once with the validation issues. */
-export async function generateSpec(ai: Pick<GoogleGenAI, 'models'>, prompt: string, settings: Settings, image?: ReferenceImage): Promise<AssetSpec> {
-  const request = { text: buildUserPrompt(prompt, settings, !!image) }
+export async function generateSpec(
+  ai: Pick<GoogleGenAI, 'models'>,
+  prompt: string,
+  settings: Settings,
+  image?: ReferenceImage,
+  calibration?: PromptCalibration,
+): Promise<AssetSpec> {
+  const resolvedCalibration = calibration ?? buildPromptCalibration(prompt, settings, !!image)
+  const request = { text: resolvedCalibration.calibratedPrompt }
   const contents: Content[] = [{ role: 'user', parts: image ? [{ inlineData: image }, request] : [request] }]
   let problem = ''
 
@@ -19,9 +32,11 @@ export async function generateSpec(ai: Pick<GoogleGenAI, 'models'>, prompt: stri
       model,
       contents,
       config: {
-        systemInstruction: buildSystemPrompt(),
+        systemInstruction: buildSystemPrompt(settings.assetType),
         responseMimeType: 'application/json',
         responseJsonSchema,
+        seed: settings.seed,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
       },
     })
     const text = response.text ?? ''
@@ -34,8 +49,12 @@ export async function generateSpec(ai: Pick<GoogleGenAI, 'models'>, prompt: stri
     }
     if (json !== undefined) {
       const result = assetSpecSchema.safeParse(json)
-      if (result.success) return result.data
-      problem = result.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('\n')
+      if (result.success) {
+        if (result.data.assetType === settings.assetType) return result.data
+        problem = `assetType: Expected "${settings.assetType}", received "${result.data.assetType}"`
+      } else {
+        problem = result.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('\n')
+      }
     }
 
     contents.push(

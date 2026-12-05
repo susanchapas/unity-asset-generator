@@ -1,11 +1,21 @@
 import type { BufferGeometry } from 'three'
 import { z } from 'zod'
+import { assetTypeSchema, type AssetType } from './schema.ts'
 
-/** Maximum triangles per asset for each platform preset. */
+/** Maximum triangles per asset for each platform preset (prop defaults). */
 export const platformBudgets = { mobile: 500, desktop: 2000, hero: 8000 } as const
 
+export const assetBudgets: Record<AssetType, Record<keyof typeof platformBudgets, number>> = {
+  prop: platformBudgets,
+  character: { mobile: 1500, desktop: 4000, hero: 12000 },
+}
+
+export function getPlatformBudget(platform: keyof typeof platformBudgets, assetType: AssetType = 'prop'): number {
+  return assetBudgets[assetType][platform]
+}
+
 export const settingsSchema = z.object({
-  assetType: z.literal('prop'),
+  assetType: assetTypeSchema,
   /** 0 to 1. 0.5 keeps spec segment counts; lower reduces them, higher increases them. */
   detail: z.number().min(0).max(1),
   platform: z.enum(['mobile', 'desktop', 'hero']),
@@ -21,6 +31,32 @@ export const settingsSchema = z.object({
 
 export type Settings = z.infer<typeof settingsSchema>
 
+export const promptCalibrationSchema = z.object({
+  assetType: assetTypeSchema,
+  platform: settingsSchema.shape.platform,
+  triangleBudget: z.int().min(1),
+  maxParts: z.int().min(1),
+  seed: settingsSchema.shape.seed,
+  directives: z.object({
+    detail: z.string().min(1).max(300),
+    roundness: z.string().min(1).max(300),
+    surface: z.string().min(1).max(300),
+    palette: z.string().min(1).max(300),
+    material: z.string().min(1).max(300),
+    platform: z.string().min(1).max(300),
+  }),
+  tags: z.object({
+    detail: z.string().min(1).max(40),
+    roundness: z.string().min(1).max(40),
+    surface: z.string().min(1).max(40),
+    palette: z.string().min(1).max(40),
+    material: z.string().min(1).max(40),
+  }),
+  calibratedPrompt: z.string().min(1).max(4000),
+})
+
+export type PromptCalibration = z.infer<typeof promptCalibrationSchema>
+
 export const referenceImageSchema = z.object({
   mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
   /** Base64 image bytes, without the data URL prefix. */
@@ -29,12 +65,31 @@ export const referenceImageSchema = z.object({
 
 export type ReferenceImage = z.infer<typeof referenceImageSchema>
 
+export const generateRequestSchema = z
+  .object({
+    prompt: z.string().trim().max(500),
+    settings: settingsSchema,
+    calibration: promptCalibrationSchema.optional(),
+    image: referenceImageSchema.optional(),
+  })
+  .refine((body) => body.prompt || body.image, 'Enter a prompt or attach a reference image')
+  .refine(
+    (body) =>
+      !body.calibration ||
+      (body.calibration.assetType === body.settings.assetType &&
+        body.calibration.platform === body.settings.platform &&
+        body.calibration.seed === body.settings.seed),
+    'Calibration must match settings assetType, platform, and seed',
+  )
+
+export type GenerateRequest = z.infer<typeof generateRequestSchema>
+
 export const defaultSettings: Settings = {
   assetType: 'prop',
   detail: 0.5,
   platform: 'desktop',
   roundness: 0,
-  jitter: 0.2,
+  jitter: 0,
   paletteStyle: 'auto',
   seed: 1,
   materialMode: 'texture',
@@ -43,7 +98,7 @@ export const defaultSettings: Settings = {
 export interface BuiltPart {
   name: string
   paletteIndex: number
-  /** Non-indexed, flat normals, in asset space with the pivot applied. No uv or color attributes. */
+  /** Non-indexed, flat or crease-smoothed normals, in asset space with the pivot applied. No uv or color attributes. */
   geometry: BufferGeometry
 }
 
@@ -54,4 +109,6 @@ export interface BuiltAsset {
   budget: number
   /** Translation applied to every part so the pivot sits at the origin. */
   pivotOffset: [number, number, number]
+  /** True when roundness >= 0.5 so curved primitives render smoothly. */
+  smooth?: boolean
 }

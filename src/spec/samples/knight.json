@@ -1,0 +1,30 @@
+{
+  "name": "Low-Poly Knight",
+  "assetType": "character",
+  "palette": ["#8f9aa6", "#58626e", "#2d4c8c", "#d9a441", "#4a3328", "#1d2126"],
+  "pivot": "bottom-center",
+  "parts": [
+    { "name": "LeftFoot", "primitive": "box", "size": [0.13, 0.09, 0.22], "position": [0.14, 0.045, 0.03], "rotation": [0, 0, 0], "paletteIndex": 4 },
+    { "name": "RightFoot", "primitive": "box", "size": [0.13, 0.09, 0.22], "position": [-0.14, 0.045, 0.03], "rotation": [0, 0, 0], "paletteIndex": 4 },
+    { "name": "LeftLowerLeg", "primitive": "cylinder", "segments": 8, "taper": 1, "size": [0.12, 0.36, 0.12], "position": [0.14, 0.25, 0], "rotation": [0, 0, 0], "paletteIndex": 1 },
+    { "name": "RightLowerLeg", "primitive": "cylinder", "segments": 8, "taper": 1, "size": [0.12, 0.36, 0.12], "position": [-0.14, 0.25, 0], "rotation": [0, 0, 0], "paletteIndex": 1 },
+    { "name": "LeftUpperLeg", "primitive": "cylinder", "segments": 8, "taper": 0.85, "size": [0.14, 0.36, 0.14], "position": [0.14, 0.58, 0], "rotation": [0, 0, 0], "paletteIndex": 2 },
+    { "name": "RightUpperLeg", "primitive": "cylinder", "segments": 8, "taper": 0.85, "size": [0.14, 0.36, 0.14], "position": [-0.14, 0.58, 0], "rotation": [0, 0, 0], "paletteIndex": 2 },
+    { "name": "Hips", "primitive": "box", "size": [0.42, 0.18, 0.24], "position": [0, 0.81, 0], "rotation": [0, 0, 0], "paletteIndex": 2 },
+    { "name": "Belt", "primitive": "box", "size": [0.44, 0.07, 0.26], "position": [0, 0.9, 0], "rotation": [0, 0, 0], "paletteIndex": 4 },
+    { "name": "Torso", "primitive": "box", "size": [0.46, 0.44, 0.26], "position": [0, 1.12, 0], "rotation": [0, 0, 0], "paletteIndex": 0 },
+    { "name": "Cape", "primitive": "box", "size": [0.42, 0.72, 0.05], "position": [0, 0.92, -0.17], "rotation": [8, 0, 0], "paletteIndex": 2 },
+    { "name": "LeftShoulder", "primitive": "sphere", "segments": 8, "size": [0.17, 0.16, 0.17], "position": [0.3, 1.29, 0], "rotation": [0, 0, 0], "paletteIndex": 0 },
+    { "name": "RightShoulder", "primitive": "sphere", "segments": 8, "size": [0.17, 0.16, 0.17], "position": [-0.3, 1.29, 0], "rotation": [0, 0, 0], "paletteIndex": 0 },
+    { "name": "LeftUpperArm", "primitive": "cylinder", "segments": 8, "taper": 0.9, "size": [0.11, 0.28, 0.11], "position": [0.38, 1.15, 0], "rotation": [0, 0, 32], "paletteIndex": 1 },
+    { "name": "RightUpperArm", "primitive": "cylinder", "segments": 8, "taper": 0.9, "size": [0.11, 0.28, 0.11], "position": [-0.38, 1.15, 0], "rotation": [0, 0, -32], "paletteIndex": 1 },
+    { "name": "LeftLowerArm", "primitive": "cylinder", "segments": 8, "taper": 0.85, "size": [0.1, 0.26, 0.1], "position": [0.51, 0.94, 0], "rotation": [0, 0, 32], "paletteIndex": 0 },
+    { "name": "RightLowerArm", "primitive": "cylinder", "segments": 8, "taper": 0.85, "size": [0.1, 0.26, 0.1], "position": [-0.51, 0.94, 0], "rotation": [0, 0, -32], "paletteIndex": 0 },
+    { "name": "LeftHand", "primitive": "sphere", "segments": 6, "size": [0.1, 0.1, 0.1], "position": [0.59, 0.81, 0], "rotation": [0, 0, 0], "paletteIndex": 4 },
+    { "name": "RightHand", "primitive": "sphere", "segments": 6, "size": [0.1, 0.1, 0.1], "position": [-0.59, 0.81, 0], "rotation": [0, 0, 0], "paletteIndex": 4 },
+    { "name": "Neck", "primitive": "cylinder", "segments": 8, "taper": 0.9, "size": [0.12, 0.1, 0.12], "position": [0, 1.38, 0], "rotation": [0, 0, 0], "paletteIndex": 1 },
+    { "name": "Head", "primitive": "sphere", "segments": 10, "size": [0.3, 0.32, 0.3], "position": [0, 1.56, 0], "rotation": [0, 0, 0], "paletteIndex": 0 },
+    { "name": "Visor", "primitive": "box", "size": [0.24, 0.08, 0.08], "position": [0, 1.56, 0.14], "rotation": [0, 0, 0], "paletteIndex": 5 },
+    { "name": "Plume", "primitive": "box", "size": [0.06, 0.16, 0.28], "position": [0, 1.76, -0.02], "rotation": [-10, 0, 0], "paletteIndex": 3 }
+  ]
+}

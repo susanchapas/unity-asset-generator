@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, CylinderGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CapsuleGeometry, CylinderGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
 import type { Part } from '../spec/schema'
 
@@ -28,6 +28,12 @@ export function buildPrimitive(part: Part, segments: number, roundness: number):
       return chamferedBox(part.size, roundness * 0.25 * Math.min(...part.size))
     case 'cylinder':
       return new CylinderGeometry(0.5 * part.taper, 0.5, 1, segments, 1)
+    case 'capsule': {
+      const [sx, sy, sz] = part.size
+      const radius = Math.min(sx, sz) / 2
+      const length = Math.max(0, sy - 2 * radius)
+      return new CapsuleGeometry(radius, length, Math.max(2, Math.round(segments / 3)), segments)
+    }
     case 'sphere':
       return new SphereGeometry(0.5, segments, Math.max(2, Math.round(segments / 2)))
     case 'torus': {

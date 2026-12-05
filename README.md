@@ -44,11 +44,12 @@ The shared schema is defined in [`src/spec/schema.ts`](src/spec/schema.ts). It i
 
 An asset spec includes:
 
-- `name` and `assetType` (`prop` in v1)
+- `name` and `assetType` (`prop` or `character`)
 - A palette of 1–16 hex colors
 - A `bottom-center` or `center` pivot
-- Up to 32 named parts, each with size, position, XYZ rotation, and palette index
+- Up to 32 named parts for `prop` assets, or up to 64 named parts for `character` assets, each with size, position, XYZ rotation, and palette index
 - One of four primitives: `box`, `cylinder`, `sphere`, or `torus`
+- Character conventions: symmetrical A-pose facing `+Z`, `bottom-center` pivot on `y = 0`, and Unity-friendly `Left*`/`Right*` joint part names (`Hips`, `Torso`, `Head`, `LeftUpperArm`, etc.)
 
 Geometry uses meters, a Y-up right-handed coordinate system, and degrees for Euler rotations. Export will convert the result for Unity.
 

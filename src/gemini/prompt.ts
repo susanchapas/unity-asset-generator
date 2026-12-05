@@ -1,34 +1,82 @@
 import crate from '../spec/samples/crate.json'
+import knight from '../spec/samples/knight.json'
 import lamp from '../spec/samples/lamp.json'
+import puppy from '../spec/samples/puppy.json'
+import robot from '../spec/samples/robot.json'
 import type { Settings } from '../spec/contracts.ts'
+import { maxPartsByAssetType, type AssetType } from '../spec/schema.ts'
+import { buildPromptCalibration, formatCalibrationSummary } from './calibration.ts'
 
-const examples = [
-  { prompt: 'wooden crate', spec: crate },
-  { prompt: 'floor lamp', spec: lamp },
-]
+export { buildPromptCalibration, formatCalibrationSummary }
 
-export function buildSystemPrompt() {
-  const shots = examples.map(({ prompt, spec }) => `Prompt: ${prompt}\nSpec: ${JSON.stringify(spec)}`).join('\n\n')
+const examples: Record<AssetType, { prompt: string; spec: unknown }[]> = {
+  prop: [
+    { prompt: 'wooden crate', spec: crate },
+    { prompt: 'floor lamp', spec: lamp },
+  ],
+  character: [
+    { prompt: 'cute nintendog style golden retriever puppy with a red collar', spec: puppy },
+    { prompt: 'stylized medieval knight in armor with cape', spec: knight },
+    { prompt: 'compact sci-fi scout robot with glowing eyes and antenna', spec: robot },
+  ],
+}
 
-  return `You design stylized low-poly game props for Unity. You compose each prop from a few primitive parts and answer with one JSON spec only.
-
-Rules:
-- Units are meters. Y is up. Use realistic real-world scale (a mug is about 0.1 m tall, a door about 2 m).
-- Parts are box, cylinder, sphere or torus.
-- Parts must touch or overlap. Never leave a part floating.
-- "pivot" sets the asset origin on the combined bounding box: "bottom-center" or "center". Prefer "bottom-center" for props that stand on the ground.
-- "palette" has 2 to 16 hex colors. Reuse colors. Each part picks one by "paletteIndex" (zero-based).
-- Name parts with short semantic PascalCase names such as Body, Handle, LeftLeg.
-- Use low segment counts: 6 to 12 for most cylinders and spheres, 8 to 16 for torus. Use more only for large, important round parts.
-- Keep the part count small but expressive, at most 32.
-
-Fields:
+const fieldsSection = `Fields:
 - size: [x, y, z] bounding box of the part before rotation, in meters.
 - position: center of the part's bounding box, relative to the asset origin, in meters.
 - rotation: Euler angles in degrees, XYZ order.
 - cylinder: taper is the top radius as a fraction of the bottom radius. 1 is a straight cylinder, 0 is a cone.
-- torus: the ring lies in the XY plane. tube is the tube radius as a fraction of the outer radius, from 0.05 to 0.5.
-- segments: radial segment count before the detail slider scales it.
+- capsule: rounded cylinder (pill) aligned along Y before rotation; rotate [90, 0, 0] for horizontal torsos, snouts, or branches.
+- torus: the ring lies in the XY plane. tube is the tube radius as a fraction of the outer radius, from 0.05 to 0.5. Rotate [90, 0, 0] to lie horizontally around a neck or waist.
+- segments: radial segment count before the detail slider scales it.`
+
+export function buildSystemPrompt(assetType: AssetType = 'prop') {
+  const shots = examples[assetType].map(({ prompt, spec }) => `Prompt: ${prompt}\nSpec: ${JSON.stringify(spec)}`).join('\n\n')
+
+  if (assetType === 'character') {
+    return `You design stylized 3D game characters for Unity. You compose each character from smooth or low-poly modular primitive parts and answer with one JSON spec only.
+
+Rules:
+- Set "assetType" to "character".
+- Units are meters. Y is up. Character faces +Z (face, muzzle, and chest toward +Z, back and tail toward -Z, character's left side on +X, right side on -X).
+- Use appropriate stylized scale: adult humanoids are ~1.6 to 1.9 m tall; stylized, chibi, or small creatures/puppies are ~0.6 to 1.2 m tall.
+- Always set "pivot" to "bottom-center" so feet or paws rest cleanly on y = 0 for Unity ground placement and CharacterController.
+- Parts are box, cylinder, capsule, sphere or torus. Strongly prefer "capsule" and "sphere" (never harsh boxes or pointy single-cone tails) for cute, organic, rounded, or stylized creatures and mascots.
+- Choose species-appropriate anatomy:
+  - Bipedal humanoids: stand upright in a symmetrical A-pose (arms angled ~25 to 40 degrees outward and downward from the torso, legs straight and slightly apart) unless a pose is requested. Use rigged naming (Hips, Torso, Neck, Head, LeftShoulder, LeftUpperArm, LeftLowerArm, LeftHand, RightShoulder, RightUpperArm, RightLowerArm, RightHand, LeftUpperLeg, LeftLowerLeg, LeftFoot, RightUpperLeg, RightLowerLeg, RightFoot).
+  - Quadrupeds / animals: stand naturally on 4 planted legs with rounded paws resting on y = 0, a horizontal capsule/sphere Torso elongated along Z, an angled Neck and large expressive Head at +Z, floppy or sculpted capsule ears, and a 2-to-3 segment curved capsule tail at -Z (never a single rigid cone).
+- Proportions & silhouette: match the requested style or reference image faithfully (~1:1.5 to 1:2.5 head-to-body ratio for cute puppies/chibi mascots, ~1:3 to 1:4 for stylized heroes, ~1:5 to 1:6 for realistic humanoids). Keep accessories like collar tags, buckles, and buttons compact and realistically scaled.
+- 3D depth, contact & embedding math:
+  - When given a 2D or 3/4-view reference image, reconstruct full 3D depth along Z and align the character cleanly facing +Z—never flatten parts into a 2D relief.
+  - Adjacent body and limb parts must overlap by 15% to 30% of their thickness at joints. Never leave any part floating.
+  - Surface facial features (LeftEye, RightEye, EyeHighlights, Nose, Cheeks, Brows) MUST be embedded 30% to 50% inside the parent Head/Muzzle ellipsoid surface—calculate the parent surface coordinate at that (x, y) offset so eyes and highlights sit flush instead of sticking out.
+  - Wrap collars or belts snugly around the neck/waist using a tilted torus (rotation ~[90, 0, 0] to [110, 0, 0]) whose inner opening matches the neck/waist diameter.
+- Exact bilateral symmetry: paired parts MUST mirror cleanly across X = 0: position [x, y, z] and [-x, y, z], rotation [rx, ry, rz] and [rx, -ry, -rz].
+- "palette" has 2 to 16 hex colors. Reuse colors cleanly. Each part picks one by "paletteIndex" (zero-based).
+- Scale "segments" to the Inspector calibration: 6–10 for blocky/mobile styles, 10–16 for balanced styles, and 12–20 for smooth rounded desktop/hero parts (especially Head, Torso, Capsule limbs, and Collar).
+- Keep the part count expressive and cohesive, at most ${maxPartsByAssetType.character}.
+
+${fieldsSection}
+
+Examples:
+
+${shots}`
+  }
+
+  return `You design stylized 3D game props for Unity. You compose each prop from modular primitive parts and answer with one JSON spec only.
+
+Rules:
+- Set "assetType" to "prop".
+- Units are meters. Y is up. Use realistic real-world scale (a mug is about 0.1 m tall, a door about 2 m).
+- Parts are box, cylinder, capsule, sphere or torus. Prefer "capsule", "sphere", and "torus" when the calibration asks for rounded silhouettes.
+- Parts must touch or overlap by 10% to 25%. Never leave a part floating.
+- "pivot" sets the asset origin on the combined bounding box: "bottom-center" or "center". Prefer "bottom-center" for props that stand on the ground.
+- "palette" has 2 to 16 hex colors. Reuse colors. Each part picks one by "paletteIndex" (zero-based).
+- Name parts with short semantic PascalCase names such as Body, Handle, LeftLeg.
+- Scale "segments" to the Inspector calibration: 6–10 for blocky/mobile props, 10–14 for balanced props, and 12–20 for smooth rounded desktop/hero props.
+- Keep the part count small but expressive, at most ${maxPartsByAssetType.prop}.
+
+${fieldsSection}
 
 Examples:
 
@@ -36,30 +84,5 @@ ${shots}`
 }
 
 export function buildUserPrompt(prompt: string, settings: Settings, hasImage = false) {
-  const shape =
-    settings.roundness >= 0.66
-      ? 'strongly prefer rounded shapes (spheres, cylinders, tori) over angular boxes'
-      : settings.roundness <= 0.33
-        ? 'prefer angular, blocky shapes (boxes) over rounded ones'
-        : 'mix rounded and angular shapes'
-  const detail =
-    settings.detail >= 0.66
-      ? 'use more parts for extra detail'
-      : settings.detail <= 0.33
-        ? 'use as few parts as possible'
-        : 'use a moderate number of parts'
-  const palette =
-    settings.paletteStyle === 'auto' ? 'choose colors that suit the object' : `use a ${settings.paletteStyle} color palette`
-
-  const subject = hasImage
-    ? `Create a low-poly prop that matches the attached reference image in silhouette, proportions and colors${prompt ? `: ${prompt}` : '.'}`
-    : `Create a low-poly prop: ${prompt}`
-
-  return `${subject}
-
-Style settings:
-- roundness ${settings.roundness.toFixed(2)} of 1: ${shape}
-- detail ${settings.detail.toFixed(2)} of 1: ${detail}
-- paletteStyle ${settings.paletteStyle}: ${palette}
-- platform ${settings.platform}: target the ${settings.platform} triangle budget, so keep part count and segments appropriate`
+  return buildPromptCalibration(prompt, settings, hasImage).calibratedPrompt
 }

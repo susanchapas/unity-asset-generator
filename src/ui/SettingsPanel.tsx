@@ -1,4 +1,5 @@
-import { platformBudgets, type Settings } from '../spec/contracts'
+import { getPlatformBudget, platformBudgets, type Settings } from '../spec/contracts'
+import { assetTypes } from '../spec/schema'
 
 interface Props {
   value: Settings
@@ -49,14 +50,18 @@ export function SettingsPanel({ value, onChange }: Props) {
     <div className="panel">
       <div className="field">
         <label htmlFor="assetType">Asset type</label>
-        <select id="assetType" value={value.assetType} onChange={() => set('assetType', 'prop')}>
-          <option value="prop">Prop</option>
+        <select id="assetType" value={value.assetType} onChange={(e) => set('assetType', e.target.value as Settings['assetType'])}>
+          {assetTypes.map((type) => (
+            <option key={type} value={type}>
+              {capitalize(type)}
+            </option>
+          ))}
         </select>
       </div>
       {slider('detail', 'Detail')}
       {segmented(
         'Platform',
-        platforms.map((id) => ({ id, label: capitalize(id), hint: `${platformBudgets[id]} tris` })),
+        platforms.map((id) => ({ id, label: capitalize(id), hint: `${getPlatformBudget(id, value.assetType)} tris` })),
         value.platform,
         (id) => set('platform', id),
       )}

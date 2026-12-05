@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { exportGlb, paintAsset } from './export'
 import { installCanvasStubs } from './export/testSupport'
 import { buildAsset } from './geometry'
-import { defaultSettings, platformBudgets, type Settings } from './spec/contracts'
+import { defaultSettings, getPlatformBudget, platformBudgets, type Settings } from './spec/contracts'
 import { assetSpecSchema } from './spec/schema'
 
 beforeAll(installCanvasStubs)
@@ -27,7 +27,8 @@ function triangles(root: Object3D) {
 describe.each(cases)('$name on $platform', ({ spec, platform }) => {
   it('builds under budget and reloads from GLB with every part', async () => {
     const asset = buildAsset(spec, { ...defaultSettings, platform, detail: 1, roundness: 1, jitter: 1 })
-    expect(asset.triangles).toBeLessThanOrEqual(platformBudgets[platform])
+    expect(asset.budget).toBe(getPlatformBudget(platform, spec.assetType))
+    expect(asset.triangles).toBeLessThanOrEqual(asset.budget)
 
     const glb = await exportGlb(paintAsset(asset, spec.palette, 'vertexColor'))
     const gltf = await new GLTFLoader().parseAsync(await glb.arrayBuffer(), '')
