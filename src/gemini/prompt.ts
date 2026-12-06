@@ -27,7 +27,7 @@ const fieldsSection = `Fields:
 - rotation: Euler angles in degrees, XYZ order.
 - cylinder: taper is the top radius as a fraction of the bottom radius. 1 is a straight cylinder, 0 is a cone.
 - capsule: rounded cylinder (pill) aligned along Y before rotation; rotate [90, 0, 0] for horizontal torsos, snouts, or branches.
-- torus: the ring lies in the XY plane. tube is the tube radius as a fraction of the outer radius, from 0.05 to 0.5. Rotate [90, 0, 0] to lie horizontally around a neck or waist.
+- torus: horizontal ring in the XZ plane (width X, thickness Y, depth Z; rotation [0, 0, 0] for collars, belts, rims, or frosting rings). tube is the tube radius as a fraction of the outer radius, from 0.05 to 0.5. Rotate [90, 0, 0] only for vertical rings like handles or chest cores.
 - lathe: [radius, y] profile points (each 0 to 1, bottom to top, 2 to 16 points) revolved around Y into smooth curved pots, hats, pear bodies, skirts, or roofs.
 - tube: smooth curved spline along path ([[x, y, z], ...], 2 to 12 local points) with radius (0.02 to 0.5) and taper (0 to 1) for curved tails, floppy ears, handles, scarves, or branches.
 - segments: radial segment count before the detail slider scales it.`
@@ -52,7 +52,7 @@ Rules:
   - When given a 2D or 3/4-view reference image, reconstruct full 3D depth along Z and align the character cleanly facing +Z—never flatten parts into a 2D relief.
   - Adjacent body and limb parts must overlap by 15% to 30% of their thickness at joints. Never leave any part floating.
   - Surface facial features (LeftEye, RightEye, EyeHighlights, Nose, Cheeks, Brows) MUST be embedded 30% to 50% inside the parent Head/Muzzle ellipsoid surface—calculate the parent surface coordinate at that (x, y) offset so eyes and highlights sit flush instead of sticking out.
-  - Wrap collars or belts snugly around the neck/waist using a tilted torus (rotation ~[90, 0, 0] to [110, 0, 0]) whose inner opening matches the neck/waist diameter.
+  - Wrap collars or belts snugly around the neck/waist using a horizontal torus (rotation [0, 0, 0] to [20, 0, 0], size [width, thickness, width]) whose inner opening matches the neck/waist diameter.
 - Exact bilateral symmetry: paired parts MUST mirror cleanly across X = 0: position [x, y, z] and [-x, y, z], rotation [rx, ry, rz] and [rx, -ry, -rz].
 - "palette" has 2 to 16 hex colors. Reuse colors cleanly. Each part picks one by "paletteIndex" (zero-based).
 - Scale "segments" to the Inspector calibration: 6–10 for blocky/mobile styles, 10–16 for balanced styles, and 12–20 for smooth rounded desktop/hero parts (especially Head, Torso, Capsule limbs, and Collar).

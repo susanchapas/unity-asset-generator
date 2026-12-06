@@ -7,12 +7,12 @@ import knight from '../spec/samples/knight.json'
 import mug from '../spec/samples/mug.json'
 import { buildPromptCalibration, formatCalibrationSummary } from './calibration.ts'
 import { buildGenerateRequest, requestSpec } from './client.ts'
-import { generateSpec, model, responseJsonSchema } from './generate.ts'
+import { generateSpec, model, normalizeSpec, responseJsonSchema } from './generate.ts'
 import { buildSystemPrompt, buildUserPrompt } from './prompt.ts'
 
-const mockAi = (...texts: string[]) => {
+const mockAi = (...responses: (string | { text?: string; candidates?: { finishReason?: string }[] })[]) => {
   const generateContent = vi.fn()
-  texts.forEach((text) => generateContent.mockResolvedValueOnce({ text }))
+  responses.forEach((res) => generateContent.mockResolvedValueOnce(typeof res === 'string' ? { text: res } : res))
   return { models: { generateContent } } as never as Parameters<typeof generateSpec>[0] & {
     models: { generateContent: typeof generateContent }
   }
@@ -21,9 +21,12 @@ const mockAi = (...texts: string[]) => {
 const invalid = JSON.stringify({ ...mug, palette: [] })
 
 describe('prompts', () => {
-  it('converts the spec schema to JSON schema', () => {
+  it('exposes a flat JSON schema without oneOf and with minItems', () => {
     expect(responseJsonSchema.type).toBe('object')
     expect(responseJsonSchema).not.toHaveProperty('$schema')
+    expect(JSON.stringify(responseJsonSchema)).not.toContain('oneOf')
+    expect(responseJsonSchema.properties.palette.minItems).toBe(1)
+    expect(responseJsonSchema.properties.parts.minItems).toBe(1)
   })
 
   it('includes slider values in the user prompt', () => {
@@ -202,8 +205,37 @@ describe('generateSpec', () => {
     expect(model).toBe('gemini-3.5-flash')
     expect(call.model).toBe('gemini-3.5-flash')
     expect(call.config.seed).toBe(777)
+    expect(call.config.maxOutputTokens).toBe(16384)
     expect(call.config.thinkingConfig).toEqual({ thinkingLevel: ThinkingLevel.MEDIUM })
     expect(call.contents[0].parts[0].text).toBe(calibration.calibratedPrompt)
+  })
+
+  it('extracts JSON wrapped in code fences or surrounding prose without retrying', async () => {
+    const aiFenced = mockAi(`\`\`\`json\n${JSON.stringify(mug)}\n\`\`\``)
+    await expect(generateSpec(aiFenced, 'mug', defaultSettings)).resolves.toEqual(mug)
+    expect(aiFenced.models.generateContent).toHaveBeenCalledOnce()
+
+    const aiProse = mockAi(`Here is the spec:\n${JSON.stringify(mug)}\nDone.`)
+    await expect(generateSpec(aiProse, 'mug', defaultSettings)).resolves.toEqual(mug)
+    expect(aiProse.models.generateContent).toHaveBeenCalledOnce()
+  })
+
+  it('retries cleanly with LOW thinking on truncated MAX_TOKENS JSON and surfaces diagnostics on double failure', async () => {
+    const truncated = { text: '{"name":"Broken', candidates: [{ finishReason: 'MAX_TOKENS' }] }
+    const aiRetry = mockAi(truncated, JSON.stringify(mug))
+    await expect(generateSpec(aiRetry, 'mug', defaultSettings)).resolves.toEqual(mug)
+    expect(aiRetry.models.generateContent).toHaveBeenCalledTimes(2)
+    const retryCall = aiRetry.models.generateContent.mock.calls[1][0]
+    expect(retryCall.config.thinkingConfig).toEqual({ thinkingLevel: ThinkingLevel.LOW })
+    expect(retryCall.contents).toHaveLength(2)
+    expect(retryCall.contents.every((c: { role: string }) => c.role === 'user')).toBe(true)
+    expect(retryCall.contents[1].parts[0].text).toContain('MAX_TOKENS')
+
+    const aiTruncatedTwice = mockAi(truncated, truncated)
+    await expect(generateSpec(aiTruncatedTwice, 'mug', defaultSettings)).rejects.toThrow(/MAX_TOKENS/)
+
+    const aiEmptyTwice = mockAi({ text: '' }, { text: '   ' })
+    await expect(generateSpec(aiEmptyTwice, 'mug', defaultSettings)).rejects.toThrow(/Empty response/)
   })
 
   it('builds refine prompt parts with optional reference image and extra direction', async () => {
@@ -261,6 +293,49 @@ describe('generateSpec', () => {
     expect(res3.palette).toEqual(['#0a141e', '#ff8000'])
     expect(aiRgb.models.generateContent.mock.calls[0][0].config.seed).toBe(50)
     expect(aiRgb.models.generateContent.mock.calls[1][0].config.seed).toBe(51)
+  })
+
+  it('strips irrelevant flat-schema fields and fills primitive defaults', () => {
+    const basePart = { size: [1, 1, 1], position: [0, 0, 0], rotation: [0, 0, 0], paletteIndex: 0 }
+    const raw = {
+      name: 'Mixed',
+      assetType: 'prop',
+      palette: ['red', 'Cream', '#c86d51 (oak)', '#abc (mint)'],
+      pivot: 'bottom-center',
+      parts: [
+        { ...basePart, name: 'Box', primitive: 'box', segments: 12, taper: 0.5, tube: 0.2 },
+        { ...basePart, name: 'Ball', primitive: 'sphere', taper: 1, radius: 0.3 },
+        { ...basePart, name: 'Cyl', primitive: 'cylinder' },
+        { ...basePart, name: 'Cap', primitive: 'capsule' },
+        { ...basePart, name: 'Ring', primitive: 'torus' },
+        { ...basePart, name: 'Pot', primitive: 'lathe', profile: [[0.4, 0], [0.5, 1]] },
+        { ...basePart, name: 'Tail', primitive: 'tube', path: [[0, 0, 0], [0, 0.5, 0]] },
+      ],
+    }
+
+    const normalized = normalizeSpec(raw) as { palette: string[]; parts: Record<string, unknown>[] }
+    expect(normalized.palette).toEqual(['#ff0000', '#fffdd0', '#c86d51', '#aabbcc'])
+    expect(normalized.parts[0]).not.toHaveProperty('segments')
+    expect(normalized.parts[0]).not.toHaveProperty('taper')
+    expect(normalized.parts[0]).not.toHaveProperty('tube')
+    expect(normalized.parts[1]).not.toHaveProperty('taper')
+    expect(normalized.parts[1]).not.toHaveProperty('radius')
+    expect(normalized.parts[1].segments).toBe(12)
+    expect(normalized.parts[2]).toMatchObject({ segments: 12, taper: 1 })
+    expect(normalized.parts[3]).toMatchObject({ segments: 12 })
+    expect(normalized.parts[4]).toMatchObject({ segments: 12, tube: 0.25 })
+    expect(normalized.parts[5]).toMatchObject({ segments: 12, profile: [[0.4, 0], [0.5, 1]] })
+    expect(normalized.parts[6]).toMatchObject({ segments: 12, radius: 0.1, taper: 1 })
+    expect(assetSpecSchema.safeParse(normalized).success).toBe(true)
+  })
+
+  it('rejects genuinely invalid specs after normalization', () => {
+    const basePart = { name: 'P', size: [1, 1, 1], position: [0, 0, 0], rotation: [0, 0, 0], paletteIndex: 0 }
+    expect(assetSpecSchema.safeParse(normalizeSpec({ ...mug, parts: [] })).success).toBe(false)
+    expect(assetSpecSchema.safeParse(normalizeSpec({ ...mug, palette: ['chartreuse-ish'] })).success).toBe(false)
+    expect(assetSpecSchema.safeParse(normalizeSpec({ ...mug, parts: [{ ...basePart, primitive: 'lathe' }] })).success).toBe(false)
+    expect(assetSpecSchema.safeParse(normalizeSpec({ ...mug, parts: [{ ...basePart, primitive: 'tube' }] })).success).toBe(false)
+    expect(assetSpecSchema.safeParse(normalizeSpec({ ...mug, parts: [{ ...basePart, primitive: 'box', paletteIndex: 99 }] })).success).toBe(false)
   })
 })
 

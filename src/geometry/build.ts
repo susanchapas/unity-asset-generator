@@ -139,6 +139,7 @@ function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpe
 /** Builds every part, then lowers segment counts of the largest parts until the platform budget is met. */
 export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
   const budget = getPlatformBudget(settings.platform, spec.assetType)
+  const areas = spec.parts.map(({ size: [x, y, z] }) => Math.max(1e-4, x * y + y * z + z * x))
   const segments = spec.parts.map((part) => scaledSegments(part, settings.detail))
   const raws = spec.parts.map((part, i) => buildPrimitive(part, segments[i], settings.roundness))
   const triangles = raws.map(triangleCount)
@@ -146,9 +147,15 @@ export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
   const total = () => triangles.reduce((sum, n) => sum + n, 0)
   while (total() > budget) {
     let target = -1
+    let bestScore = -1
     spec.parts.forEach((part, i) => {
-      const reducible = part.primitive !== 'box' && segments[i] > MIN_SEGMENTS
-      if (reducible && (target < 0 || triangles[i] > triangles[target])) target = i
+      if (part.primitive !== 'box' && segments[i] > MIN_SEGMENTS) {
+        const score = triangles[i] / Math.pow(areas[i], 0.45)
+        if (score > bestScore) {
+          bestScore = score
+          target = i
+        }
+      }
     })
     if (target < 0) break
     segments[target]--

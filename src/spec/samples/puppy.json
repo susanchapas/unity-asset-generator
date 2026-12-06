@@ -15,7 +15,7 @@
     { "name": "BackLeftLeg", "primitive": "capsule", "segments": 12, "size": [0.095, 0.26, 0.095], "position": [0.09, 0.18, -0.14], "rotation": [-6, 0, 0], "paletteIndex": 0 },
     { "name": "BackRightLeg", "primitive": "capsule", "segments": 12, "size": [0.095, 0.26, 0.095], "position": [-0.09, 0.18, -0.14], "rotation": [-6, 0, 0], "paletteIndex": 0 },
     { "name": "Neck", "primitive": "capsule", "segments": 12, "size": [0.18, 0.2, 0.18], "position": [0, 0.47, 0.17], "rotation": [22, 0, 0], "paletteIndex": 0 },
-    { "name": "Collar", "primitive": "torus", "segments": 14, "tube": 0.24, "size": [0.22, 0.22, 0.06], "position": [0, 0.47, 0.185], "rotation": [105, 0, 0], "paletteIndex": 3 },
+    { "name": "Collar", "primitive": "torus", "segments": 14, "tube": 0.24, "size": [0.22, 0.06, 0.22], "position": [0, 0.47, 0.185], "rotation": [15, 0, 0], "paletteIndex": 3 },
     { "name": "CollarTag", "primitive": "cylinder", "segments": 12, "taper": 1, "size": [0.055, 0.015, 0.055], "position": [0, 0.415, 0.285], "rotation": [90, 0, 0], "paletteIndex": 4 },
     { "name": "Head", "primitive": "sphere", "segments": 16, "size": [0.32, 0.29, 0.3], "position": [0, 0.61, 0.23], "rotation": [0, 0, 0], "paletteIndex": 0 },
     { "name": "LeftCheek", "primitive": "sphere", "segments": 12, "size": [0.13, 0.11, 0.12], "position": [0.105, 0.56, 0.28], "rotation": [0, 0, 0], "paletteIndex": 1 },

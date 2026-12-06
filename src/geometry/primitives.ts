@@ -121,7 +121,9 @@ export function buildPrimitive(part: Part, segments: number, roundness: number):
       return new SphereGeometry(0.5, segments, Math.max(2, Math.round(segments / 2)))
     case 'torus': {
       const tube = 0.5 * part.tube
-      return new TorusGeometry(0.5 - tube, tube, Math.max(3, Math.ceil(segments / 2)), segments)
+      const torus = new TorusGeometry(0.5 - tube, tube, Math.max(3, Math.ceil(segments / 2)), segments)
+      torus.rotateX(Math.PI / 2)
+      return torus
     }
     case 'lathe':
       return buildLathe(part.profile, segments)

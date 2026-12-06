@@ -299,4 +299,50 @@ describe('buildAsset', () => {
       for (let i = 0; i < pos.array.length; i++) expect(Number.isFinite(pos.array[i])).toBe(true)
     }
   })
+
+  it('builds torus horizontally in XZ plane by default', () => {
+    const spec: AssetSpec = {
+      name: 'Ring',
+      assetType: 'prop',
+      palette: ['#ffffff'],
+      pivot: 'bottom-center',
+      parts: [
+        { name: 'Ring', primitive: 'torus', segments: 16, tube: 0.2, size: [0.4, 0.04, 0.4], position: [0, 0.02, 0], rotation: [0, 0, 0], paletteIndex: 0 },
+      ],
+    }
+    const { geometry } = buildAsset(spec, settingsFor()).parts[0]
+    geometry.computeBoundingBox()
+    const size = geometry.boundingBox!.getSize(new Vector3())
+    expect(size.toArray()).toEqual([0.4, 0.04, 0.4].map((v) => expect.closeTo(v)))
+    const pos = geometry.getAttribute('position')
+    for (let i = 0; i < pos.count; i++) {
+      expect(Math.hypot(pos.getX(i), pos.getZ(i))).toBeGreaterThan(0.1)
+    }
+  })
+
+  it('preserves more triangles on large hero parts than tiny details under tight budget', () => {
+    const spec: AssetSpec = {
+      name: 'Weighted',
+      assetType: 'prop',
+      palette: ['#ffffff'],
+      pivot: 'bottom-center',
+      parts: [
+        { name: 'Hero', primitive: 'cylinder', segments: 20, taper: 1, size: [0.8, 0.2, 0.8], position: [0, 0.1, 0], rotation: [0, 0, 0], paletteIndex: 0 },
+        ...Array.from({ length: 10 }, (_, i) => ({
+          name: `Tiny${i}`,
+          primitive: 'sphere' as const,
+          segments: 20,
+          size: [0.05, 0.05, 0.05] as [number, number, number],
+          position: [i * 0.1, 0.25, 0] as [number, number, number],
+          rotation: [0, 0, 0] as [number, number, number],
+          paletteIndex: 0,
+        })),
+      ],
+    }
+    const asset = buildAsset(spec, settingsFor({ platform: 'mobile' }))
+    expect(asset.triangles).toBeLessThanOrEqual(500)
+    const heroTris = asset.parts[0].geometry.getAttribute('position').count / 3
+    const tinyTris = asset.parts[1].geometry.getAttribute('position').count / 3
+    expect(heroTris).toBeGreaterThan(tinyTris)
+  })
 })
