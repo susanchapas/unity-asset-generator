@@ -12,7 +12,7 @@
     { "name": "RightUpperLeg", "primitive": "cylinder", "segments": 8, "taper": 1, "size": [0.12, 0.3, 0.12], "position": [-0.15, 0.49, 0], "rotation": [0, 0, 0], "paletteIndex": 1 },
     { "name": "Hips", "primitive": "box", "size": [0.38, 0.14, 0.24], "position": [0, 0.68, 0], "rotation": [0, 0, 0], "paletteIndex": 1 },
     { "name": "Torso", "primitive": "box", "size": [0.44, 0.42, 0.3], "position": [0, 0.94, 0], "rotation": [0, 0, 0], "paletteIndex": 0 },
-    { "name": "ChestCore", "primitive": "torus", "segments": 10, "tube": 0.3, "size": [0.16, 0.16, 0.05], "position": [0, 0.96, 0.15], "rotation": [0, 0, 0], "paletteIndex": 3 },
+    { "name": "ChestCore", "primitive": "torus", "segments": 10, "tube": 0.3, "size": [0.16, 0.05, 0.16], "position": [0, 0.96, 0.15], "rotation": [90, 0, 0], "paletteIndex": 3 },
     { "name": "LeftShoulder", "primitive": "sphere", "segments": 8, "size": [0.14, 0.14, 0.14], "position": [0.28, 1.08, 0], "rotation": [0, 0, 0], "paletteIndex": 2 },
     { "name": "RightShoulder", "primitive": "sphere", "segments": 8, "size": [0.14, 0.14, 0.14], "position": [-0.28, 1.08, 0], "rotation": [0, 0, 0], "paletteIndex": 2 },
     { "name": "LeftArm", "primitive": "cylinder", "segments": 8, "taper": 0.9, "size": [0.1, 0.42, 0.1], "position": [0.39, 0.89, 0], "rotation": [0, 0, 30], "paletteIndex": 1 },

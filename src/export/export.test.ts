@@ -77,3 +77,49 @@ describe('sanitizeFileName', () => {
     expect(sanitizeFileName('***')).toBe('asset')
   })
 })
+
+describe('curved primitives export', () => {
+  it('exports lathe and tube parts to GLB and OBJ zip', async () => {
+    const spec: Parameters<typeof buildTestAsset>[0] = {
+      name: 'Curved Pitcher',
+      assetType: 'prop',
+      palette: ['#c86d51', '#f2e8cf'],
+      pivot: 'bottom-center',
+      parts: [
+        {
+          name: 'Body',
+          primitive: 'lathe',
+          segments: 10,
+          profile: [[0.25, 0], [0.5, 0.5], [0.3, 1]],
+          size: [0.4, 0.7, 0.4],
+          position: [0, 0.35, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 0,
+        },
+        {
+          name: 'Handle',
+          primitive: 'tube',
+          segments: 10,
+          path: [[0, 0.2, 0], [0.2, 0, 0], [0, -0.2, 0]],
+          radius: 0.15,
+          taper: 0.8,
+          size: [0.2, 0.35, 0.1],
+          position: [0.22, 0.4, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 1,
+        },
+      ],
+    }
+    const asset = buildTestAsset(spec)
+    const texturedBuffer = await (await exportGlb(paintAsset(asset, spec.palette, 'texture'))).arrayBuffer()
+    expect(new TextDecoder().decode(texturedBuffer.slice(0, 4))).toBe('glTF')
+
+    const glbBuffer = await (await exportGlb(paintAsset(asset, spec.palette, 'vertexColor'))).arrayBuffer()
+    const gltf = await new GLTFLoader().parseAsync(glbBuffer, '')
+    expect(triangles(gltf.scene)).toBe(asset.triangles)
+
+    const zip = await exportObjZip(paintAsset(asset, spec.palette, 'vertexColor'), spec.palette, spec.name)
+    const files = unzipSync(new Uint8Array(await zip.arrayBuffer()))
+    expect(strFromU8(files['Curved_Pitcher.obj']).match(/^f /gm)?.length).toBe(asset.triangles)
+  })
+})

@@ -1,6 +1,6 @@
-import { Color, Mesh, NearestFilter, SRGBColorSpace } from 'three'
-import { describe, expect, it } from 'vitest'
-import { createPaletteTexture, paintAsset } from '.'
+import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, NearestFilter, SRGBColorSpace } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { createPaletteTexture, disposeObject, paintAsset } from '.'
 import { buildTestAsset, samples } from './testSupport'
 
 const palette = ['#ff0000', '#00ff00', '#0000ff', '#123456', '#abcdef']
@@ -92,5 +92,52 @@ describe.each(samples)('paintAsset $name', (spec) => {
     const smoothGroup = paintAsset({ ...asset, smooth: true }, spec.palette, 'texture')
     const material = (smoothGroup.children[0] as Mesh).material
     expect(material).toMatchObject({ flatShading: false, roughness: 0.78, metalness: 0 })
+  })
+})
+
+describe('disposeObject', () => {
+  it('disposes mesh geometries, unique materials, and textures', () => {
+    const [spec] = samples
+    const asset = buildTestAsset(spec)
+
+    const texturedGroup = paintAsset(asset, spec.palette, 'texture')
+    const texturedMat = (texturedGroup.children[0] as Mesh).material as MeshStandardMaterial
+    const geoSpies = texturedGroup.children.map((child) => vi.spyOn((child as Mesh).geometry, 'dispose'))
+    const matSpy = vi.spyOn(texturedMat, 'dispose')
+    const mapSpy = vi.spyOn(texturedMat.map!, 'dispose')
+
+    disposeObject(texturedGroup)
+    for (const spy of geoSpies) expect(spy).toHaveBeenCalledOnce()
+    expect(matSpy).toHaveBeenCalledOnce()
+    expect(mapSpy).toHaveBeenCalledOnce()
+
+    const vertexGroup = paintAsset(asset, spec.palette, 'vertexColor')
+    const vertexMat = (vertexGroup.children[0] as Mesh).material as MeshStandardMaterial
+    const vertexGeoSpies = vertexGroup.children.map((child) => vi.spyOn((child as Mesh).geometry, 'dispose'))
+    const vertexMatSpy = vi.spyOn(vertexMat, 'dispose')
+
+    disposeObject(vertexGroup)
+    for (const spy of vertexGeoSpies) expect(spy).toHaveBeenCalledOnce()
+    expect(vertexMatSpy).toHaveBeenCalledOnce()
+  })
+
+  it('handles material arrays and non-mesh children', () => {
+    const root = new Group()
+    const nested = new Group()
+    const geometry = new BoxGeometry(1, 1, 1)
+    const matA = new MeshStandardMaterial()
+    const matB = new MeshStandardMaterial()
+    const mesh = new Mesh(geometry, [matA, matB])
+    nested.add(mesh)
+    root.add(nested)
+
+    const geoSpy = vi.spyOn(geometry, 'dispose')
+    const matASpy = vi.spyOn(matA, 'dispose')
+    const matBSpy = vi.spyOn(matB, 'dispose')
+
+    disposeObject(root)
+    expect(geoSpy).toHaveBeenCalledOnce()
+    expect(matASpy).toHaveBeenCalledOnce()
+    expect(matBSpy).toHaveBeenCalledOnce()
   })
 })
