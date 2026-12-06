@@ -186,4 +186,117 @@ describe('buildAsset', () => {
     }
     expect(capNormals.has('0.00,1.00,0.00')).toBe(true)
   })
+
+  it('builds lathe and tube parts fitted to size with smooth crease normals and budget reduction', () => {
+    const spec: AssetSpec = {
+      name: 'Teapot',
+      assetType: 'prop',
+      palette: ['#ffffff'],
+      pivot: 'bottom-center',
+      parts: [
+        {
+          name: 'Pot',
+          primitive: 'lathe',
+          segments: 24,
+          profile: [[0.4, 0], [0.4, 1]],
+          size: [0.8, 1.0, 0.8],
+          position: [0, 0.5, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 0,
+        },
+        {
+          name: 'Spout',
+          primitive: 'tube',
+          segments: 24,
+          path: [[0, 0, 0], [0.3, 0.2, 0], [0.5, 0.5, 0]],
+          radius: 0.15,
+          taper: 0.5,
+          size: [0.5, 0.6, 0.3],
+          position: [0.5, 0.5, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 0,
+        },
+      ],
+    }
+
+    const desktop = buildAsset(spec, settingsFor({ platform: 'desktop', roundness: 0.7 }))
+    expect(desktop.smooth).toBe(true)
+    expect(desktop.parts).toHaveLength(2)
+    const expectedSizes: [number, number, number][] = [
+      [0.8, 1.0, 0.8],
+      [0.5, 0.6, 0.3],
+    ]
+    desktop.parts.forEach(({ geometry }, i) => {
+      expect(geometry.index).toBeNull()
+      expect(Object.keys(geometry.attributes).sort()).toEqual(['normal', 'position'])
+      geometry.computeBoundingBox()
+      const size = geometry.boundingBox!.getSize(new Vector3())
+      expect(size.toArray()).toEqual(expectedSizes[i].map((v) => expect.closeTo(v)))
+    })
+
+    const potPos = desktop.parts[0].geometry.getAttribute('position')
+    const potNorm = desktop.parts[0].geometry.getAttribute('normal')
+    const capNormals = new Set<string>()
+    for (let i = 0; i < potPos.count; i++) {
+      if (potPos.getY(i) > 0.99 && Math.abs(potNorm.getY(i)) > 0.9) {
+        capNormals.add([potNorm.getX(i), potNorm.getY(i), potNorm.getZ(i)].map((v) => v.toFixed(2)).join())
+      }
+    }
+    expect(capNormals.has('0.00,1.00,0.00')).toBe(true)
+
+    const mobile = buildAsset(spec, settingsFor({ platform: 'mobile' }))
+    expect(mobile.triangles).toBeLessThanOrEqual(500)
+    expect(mobile.triangles).toBeLessThan(desktop.triangles)
+  })
+
+  it('guards zero-radius lathe, zero-extent fitToSize, and degenerate tube paths', () => {
+    const spec: AssetSpec = {
+      name: 'Degenerate',
+      assetType: 'prop',
+      palette: ['#ffffff'],
+      pivot: 'center',
+      parts: [
+        {
+          name: 'ZeroRadius',
+          primitive: 'lathe',
+          segments: 8,
+          profile: [[0, 0], [0, 1]],
+          size: [0.2, 0.5, 0.2],
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 0,
+        },
+        {
+          name: 'FlatDisc',
+          primitive: 'lathe',
+          segments: 8,
+          profile: [[0.2, 0.5], [0.8, 0.5]],
+          size: [0.6, 0.2, 0.6],
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 0,
+        },
+        {
+          name: 'ZeroTube',
+          primitive: 'tube',
+          segments: 8,
+          path: [[0, 0, 0], [0, 0, 0]],
+          radius: 0.1,
+          taper: 0.5,
+          size: [0.3, 0.3, 0.3],
+          position: [1, 0, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 0,
+        },
+      ],
+    }
+
+    const asset = buildAsset(spec, settingsFor({ roundness: 0.3 }))
+    expect(asset.smooth).toBe(false)
+    for (const { geometry } of asset.parts) {
+      const pos = geometry.getAttribute('position')
+      expect(pos.count).toBeGreaterThan(0)
+      for (let i = 0; i < pos.array.length; i++) expect(Number.isFinite(pos.array[i])).toBe(true)
+    }
+  })
 })

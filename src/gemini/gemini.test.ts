@@ -1,7 +1,8 @@
 import { ThinkingLevel } from '@google/genai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import handler from '../../api/generate.ts'
-import { defaultSettings } from '../spec/contracts.ts'
+import { defaultSettings, generateRequestSchema, refineContextSchema } from '../spec/contracts.ts'
+import { assetSpecSchema } from '../spec/schema.ts'
 import knight from '../spec/samples/knight.json'
 import mug from '../spec/samples/mug.json'
 import { buildPromptCalibration, formatCalibrationSummary } from './calibration.ts'
@@ -134,6 +135,23 @@ describe('client request calibration', () => {
     const [, init] = fetchMock.mock.calls[0]
     expect(init.signal).toBe(controller.signal)
   })
+
+  it('includes refine context in buildGenerateRequest and requestSpec', async () => {
+    const parsedMug = assetSpecSchema.parse(mug)
+    const refine = { spec: parsedMug, snapshot: { mimeType: 'image/png' as const, data: 'AAAA' } }
+    const expected = buildGenerateRequest('  round the handle  ', defaultSettings, undefined, undefined, refine)
+    expect(expected.refine).toEqual(refine)
+    expect(expected.prompt).toBe('round the handle')
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify(mug), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(requestSpec('  round the handle  ', defaultSettings, undefined, undefined, undefined, refine)).resolves.toEqual(mug)
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body)).toEqual(expected)
+  })
 })
 
 describe('generateSpec', () => {
@@ -187,6 +205,63 @@ describe('generateSpec', () => {
     expect(call.config.thinkingConfig).toEqual({ thinkingLevel: ThinkingLevel.MEDIUM })
     expect(call.contents[0].parts[0].text).toBe(calibration.calibratedPrompt)
   })
+
+  it('builds refine prompt parts with optional reference image and extra direction', async () => {
+    const parsedMug = assetSpecSchema.parse(mug)
+    const snapshot = { mimeType: 'image/png' as const, data: 'AAAA' }
+    const image = { mimeType: 'image/jpeg' as const, data: 'BBBB' }
+    const calibration = buildPromptCalibration('make handle thicker', defaultSettings, true)
+
+    const aiWithImage = mockAi(JSON.stringify(mug))
+    await generateSpec(aiWithImage, '  make handle thicker  ', defaultSettings, image, calibration, { spec: parsedMug, snapshot })
+    const partsWithImage = aiWithImage.models.generateContent.mock.calls[0][0].contents[0].parts
+    expect(partsWithImage).toHaveLength(3)
+    expect(partsWithImage[0]).toEqual({ inlineData: image })
+    expect(partsWithImage[1]).toEqual({ inlineData: snapshot })
+    expect(partsWithImage[2].text).toContain('Inspect the attached 3-angle render')
+    expect(partsWithImage[2].text).toContain('Extra user direction: make handle thicker')
+    expect(partsWithImage[2].text).toContain(calibration.calibratedPrompt)
+    expect(partsWithImage[2].text).toContain(JSON.stringify(parsedMug))
+
+    const aiNoImage = mockAi(JSON.stringify(mug))
+    await generateSpec(aiNoImage, '   ', defaultSettings, undefined, undefined, { spec: parsedMug, snapshot })
+    const partsNoImage = aiNoImage.models.generateContent.mock.calls[0][0].contents[0].parts
+    expect(partsNoImage).toHaveLength(2)
+    expect(partsNoImage[0]).toEqual({ inlineData: snapshot })
+    expect(partsNoImage[1].text).not.toContain('Extra user direction:')
+  })
+
+  it('normalizes palette colors before validation and increments seed on retry', async () => {
+    const coerced = {
+      ...mug,
+      palette: ['#abc', '0x112233'],
+      parts: mug.parts.map((part) => ({ ...part, paletteIndex: 0 })),
+    }
+    const aiCoerced = mockAi(JSON.stringify(coerced))
+    const res1 = await generateSpec(aiCoerced, 'mug', defaultSettings)
+    expect(res1.palette).toEqual(['#aabbcc', '#112233'])
+
+    const moreCoerced = {
+      ...mug,
+      palette: ['445566', '#778899aa'],
+      parts: mug.parts.map((part) => ({ ...part, paletteIndex: 0 })),
+    }
+    const aiMore = mockAi(JSON.stringify(moreCoerced))
+    const res2 = await generateSpec(aiMore, 'mug', defaultSettings)
+    expect(res2.palette).toEqual(['#445566', '#778899'])
+
+    const rgbCoerced = {
+      ...mug,
+      palette: ['rgb(10, 20, 30)', 'rgba(300, 128, 0, 0.5)'],
+      parts: mug.parts.map((part) => ({ ...part, paletteIndex: 0 })),
+    }
+    const aiRgb = mockAi(invalid, JSON.stringify(rgbCoerced))
+    const settings = { ...defaultSettings, seed: 50 }
+    const res3 = await generateSpec(aiRgb, 'mug', settings)
+    expect(res3.palette).toEqual(['#0a141e', '#ff8000'])
+    expect(aiRgb.models.generateContent.mock.calls[0][0].config.seed).toBe(50)
+    expect(aiRgb.models.generateContent.mock.calls[1][0].config.seed).toBe(51)
+  })
 })
 
 describe('api handler', () => {
@@ -229,5 +304,21 @@ describe('api handler', () => {
     })
     expect(mismatchedRes.status).toBe(400)
     expect(await mismatchedRes.json()).toHaveProperty('error')
+  })
+
+  it('validates refine requests with empty prompt and rejects invalid refine context', async () => {
+    const parsedMug = assetSpecSchema.parse(mug)
+    const refine = { spec: parsedMug, snapshot: { mimeType: 'image/png' as const, data: 'AAAA' } }
+    expect(refineContextSchema.safeParse(refine).success).toBe(true)
+    expect(generateRequestSchema.safeParse({ prompt: '', settings: defaultSettings, refine }).success).toBe(true)
+
+    vi.stubEnv('GEMINI_API_KEY', 'key')
+    const badRes = await post({
+      prompt: '',
+      settings: defaultSettings,
+      refine: { spec: parsedMug, snapshot: { mimeType: 'image/gif', data: 'AAAA' } },
+    })
+    expect(badRes.status).toBe(400)
+    expect(await badRes.json()).toHaveProperty('error')
   })
 })

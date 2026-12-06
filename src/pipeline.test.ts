@@ -38,3 +38,42 @@ describe.each(cases)('$name on $platform', ({ spec, platform }) => {
     expect(triangles(gltf.scene)).toBe(asset.triangles)
   })
 })
+
+describe('curved primitives pipeline', () => {
+  it('builds and round-trips lathe and tube parts through GLB export', async () => {
+    const spec = assetSpecSchema.parse({
+      name: 'Curved Vase',
+      assetType: 'prop',
+      palette: ['#d97757', '#6c9a8b'],
+      pivot: 'bottom-center',
+      parts: [
+        {
+          name: 'Vase',
+          primitive: 'lathe',
+          segments: 12,
+          profile: [[0.2, 0], [0.5, 0.4], [0.3, 1]],
+          size: [0.5, 0.8, 0.5],
+          position: [0, 0.4, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 0,
+        },
+        {
+          name: 'Handle',
+          primitive: 'tube',
+          segments: 12,
+          path: [[0, 0.2, 0], [0.25, 0, 0], [0, -0.2, 0]],
+          radius: 0.15,
+          taper: 0.8,
+          size: [0.2, 0.4, 0.1],
+          position: [0.28, 0.45, 0],
+          rotation: [0, 0, 0],
+          paletteIndex: 1,
+        },
+      ],
+    })
+    const asset = buildAsset(spec, { ...defaultSettings, platform: 'desktop', roundness: 0.8 })
+    const glb = await exportGlb(paintAsset(asset, spec.palette, 'vertexColor'))
+    const gltf = await new GLTFLoader().parseAsync(await glb.arrayBuffer(), '')
+    expect(triangles(gltf.scene)).toBe(asset.triangles)
+  })
+})
