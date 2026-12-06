@@ -1,6 +1,7 @@
 import type { BufferGeometry } from 'three'
 import { z } from 'zod'
-import { assetSpecSchema, assetTypeSchema, type AssetType } from './schema.ts'
+import { assemblySpecSchema } from './assembly.ts'
+import { assetSpecSchema, type AssetType } from './schema.ts'
 
 /** Maximum triangles per asset for each platform preset (prop defaults). */
 export const platformBudgets = { mobile: 500, desktop: 2000, hero: 8000 } as const
@@ -15,7 +16,6 @@ export function getPlatformBudget(platform: keyof typeof platformBudgets, assetT
 }
 
 export const settingsSchema = z.object({
-  assetType: assetTypeSchema,
   /** 0 to 1. 0.5 keeps spec segment counts; lower reduces them, higher increases them. */
   detail: z.number().min(0).max(1),
   platform: z.enum(['mobile', 'desktop', 'hero']),
@@ -32,10 +32,7 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>
 
 export const promptCalibrationSchema = z.object({
-  assetType: assetTypeSchema,
   platform: settingsSchema.shape.platform,
-  triangleBudget: z.int().min(1),
-  maxParts: z.int().min(1),
   seed: settingsSchema.shape.seed,
   directives: z.object({
     detail: z.string().min(1).max(300),
@@ -67,10 +64,29 @@ export type ReferenceImage = z.infer<typeof referenceImageSchema>
 
 export const refineContextSchema = z.object({
   spec: assetSpecSchema,
+  assembly: assemblySpecSchema.optional(),
   snapshot: referenceImageSchema,
 })
 
 export type RefineContext = z.infer<typeof refineContextSchema>
+
+export const aiAttemptSchema = z.object({
+  attempt: z.int().min(1),
+  text: z.string(),
+  reasoning: z.string().optional(),
+  finishReason: z.string().optional(),
+  problem: z.string().optional(),
+})
+
+export type AiAttempt = z.infer<typeof aiAttemptSchema>
+
+export const generatedAssetSchema = z.object({
+  spec: assetSpecSchema,
+  assembly: assemblySpecSchema,
+  attempts: z.array(aiAttemptSchema).optional(),
+})
+
+export type GeneratedAsset = z.infer<typeof generatedAssetSchema>
 
 export const generateRequestSchema = z
   .object({
@@ -84,16 +100,14 @@ export const generateRequestSchema = z
   .refine(
     (body) =>
       !body.calibration ||
-      (body.calibration.assetType === body.settings.assetType &&
-        body.calibration.platform === body.settings.platform &&
+      (body.calibration.platform === body.settings.platform &&
         body.calibration.seed === body.settings.seed),
-    'Calibration must match settings assetType, platform, and seed',
+    'Calibration must match settings platform and seed',
   )
 
 export type GenerateRequest = z.infer<typeof generateRequestSchema>
 
 export const defaultSettings: Settings = {
-  assetType: 'prop',
   detail: 0.5,
   platform: 'desktop',
   roundness: 0.7,

@@ -1,6 +1,16 @@
-import type { GenerateRequest, PromptCalibration, ReferenceImage, RefineContext, Settings } from '../spec/contracts.ts'
-import { assetSpecSchema, type AssetSpec } from '../spec/schema.ts'
+import { z } from 'zod'
+import { aiAttemptSchema, generatedAssetSchema, type AiAttempt, type GeneratedAsset, type GenerateRequest, type PromptCalibration, type ReferenceImage, type RefineContext, type Settings } from '../spec/contracts.ts'
 import { buildPromptCalibration } from './calibration.ts'
+
+export class RequestSpecError extends Error {
+  attempts?: AiAttempt[]
+
+  constructor(message: string, attempts?: AiAttempt[]) {
+    super(message)
+    this.name = 'RequestSpecError'
+    this.attempts = attempts
+  }
+}
 
 export function buildGenerateRequest(
   prompt: string,
@@ -27,7 +37,7 @@ export async function requestSpec(
   calibration?: PromptCalibration,
   signal?: AbortSignal,
   refine?: RefineContext,
-): Promise<AssetSpec> {
+): Promise<GeneratedAsset> {
   const res = await fetch('/api/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -36,6 +46,10 @@ export async function requestSpec(
   })
   const body: unknown = await res.json().catch(() => null)
 
-  if (!res.ok) throw new Error((body as { error?: string } | null)?.error ?? `Request failed (${res.status})`)
-  return assetSpecSchema.parse(body)
+  if (!res.ok) {
+    const message = (body as { error?: string } | null)?.error ?? `Request failed (${res.status})`
+    const parsed = z.array(aiAttemptSchema).safeParse((body as { attempts?: unknown } | null)?.attempts)
+    throw new RequestSpecError(message, parsed.success ? parsed.data : undefined)
+  }
+  return generatedAssetSchema.parse(body)
 }

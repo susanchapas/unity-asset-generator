@@ -43,8 +43,8 @@ export function buildPromptCalibration(prompt: string, settings: Settings, hasIm
             : 'use clean, readable color blocking per part',
         }
 
-  const triangleBudget = getPlatformBudget(settings.platform, settings.assetType)
-  const maxParts = maxPartsByAssetType[settings.assetType]
+  const propBudget = getPlatformBudget(settings.platform, 'prop')
+  const charBudget = getPlatformBudget(settings.platform, 'character')
 
   const directives = {
     detail: detail.directive,
@@ -52,7 +52,7 @@ export function buildPromptCalibration(prompt: string, settings: Settings, hasIm
     surface: surface.directive,
     palette: palette.directive,
     material: material.directive,
-    platform: `target the ${settings.platform} triangle budget (${triangleBudget.toLocaleString()} tris), keeping part count and segments well-utilized without exceeding budget`,
+    platform: `target the ${settings.platform} triangle budget (${propBudget.toLocaleString()} tris for props, ${charBudget.toLocaleString()} tris for characters), keeping part count and segments well-utilized without exceeding budget`,
   }
 
   const tags = {
@@ -64,41 +64,28 @@ export function buildPromptCalibration(prompt: string, settings: Settings, hasIm
   }
 
   const trimmed = prompt.trim()
-  const subject =
-    settings.assetType === 'character'
-      ? hasImage
-        ? `Create a 3D stylized character that faithfully matches the attached reference image in proportions, depth, silhouette, expression, and colors${trimmed ? `: ${trimmed}` : '.'}`
-        : `Create a 3D stylized character: ${trimmed || '[describe a character]'}`
-      : hasImage
-        ? `Create a 3D stylized prop that faithfully matches the attached reference image in silhouette, proportions, depth, and colors${trimmed ? `: ${trimmed}` : '.'}`
-        : `Create a 3D stylized prop: ${trimmed || '[describe a prop]'}`
+  const subject = hasImage
+    ? `Create a 3D stylized asset that faithfully matches the attached reference image in silhouette, proportions, depth, and colors${trimmed ? `: ${trimmed}` : '.'}`
+    : `Create a 3D stylized asset: ${trimmed || '[describe an asset]'}`
 
   const referenceImageLine = hasImage
-    ? '\n- reference image: reconstruct full 3D depth along Z from the 2D/3/4 view (never flatten), align the character/prop squarely facing +Z, match head-to-body proportions, and keep collars/tags compact'
+    ? '\n- reference image: reconstruct full 3D depth along Z from the 2D/3/4 view (never flatten), align the asset squarely facing +Z, match proportions, and keep small accessories compact'
     : ''
-
-  const characterLine =
-    settings.assetType === 'character'
-      ? '\n- character conventions: use species-appropriate anatomy facing +Z with "bottom-center" pivot (upright A-pose with rigged Left*/Right* limbs for humanoids; planted 4-legged stance with horizontal capsule torso, rounded paws on y=0, and multi-segment curved capsule tail for quadrupeds), overlap joints 15–30%, embed eyes/highlights/nose flush inside the head, and enforce exact X=0 symmetry'
-      : ''
 
   const calibratedPrompt = `${subject}
 
 Inspector calibration:
-- assetType: ${settings.assetType} (at most ${maxParts} parts)
+- assetType: choose "character" for people, creatures, animals, robots, or whimsical beings (at most ${maxPartsByAssetType.character} parts); choose "prop" for objects, furniture, tools, foliage, or scenery (at most ${maxPartsByAssetType.prop} parts)
 - roundness ${settings.roundness.toFixed(2)} of 1: ${directives.roundness}
 - detail ${settings.detail.toFixed(2)} of 1: ${directives.detail}
 - surfaceJitter ${settings.jitter.toFixed(2)} of 1: ${directives.surface}
 - paletteStyle ${settings.paletteStyle}: ${directives.palette}
 - materialMode ${settings.materialMode}: ${directives.material}
-- platform ${settings.platform} (${triangleBudget.toLocaleString()} tris budget): ${directives.platform}
-- seed: ${settings.seed}${referenceImageLine}${characterLine}`
+- platform ${settings.platform} (${propBudget.toLocaleString()} prop / ${charBudget.toLocaleString()} character tris): ${directives.platform}
+- seed: ${settings.seed}${referenceImageLine}`
 
   return {
-    assetType: settings.assetType,
     platform: settings.platform,
-    triangleBudget,
-    maxParts,
     seed: settings.seed,
     directives,
     tags,
@@ -107,5 +94,5 @@ Inspector calibration:
 }
 
 export function formatCalibrationSummary(calibration: PromptCalibration, settings: Settings): string {
-  return `${calibration.assetType} · ${calibration.platform} (${calibration.triangleBudget.toLocaleString()} tris) · detail ${Math.round(settings.detail * 100)} · ${calibration.tags.roundness} · ${calibration.tags.surface} · ${calibration.tags.palette} · ${calibration.tags.material} · seed ${calibration.seed}`
+  return `${calibration.platform} · detail ${Math.round(settings.detail * 100)} · ${calibration.tags.roundness} · ${calibration.tags.surface} · ${calibration.tags.palette} · ${calibration.tags.material} · seed ${calibration.seed}`
 }

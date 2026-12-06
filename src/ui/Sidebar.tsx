@@ -1,13 +1,13 @@
-import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
-import { getPlatformBudget, platformBudgets, type ReferenceImage, type Settings } from '../spec/contracts'
-import { assetTypes, type AssetSpec } from '../spec/schema'
+import { useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { getPlatformBudget, platformBudgets, type AiAttempt, type ReferenceImage, type Settings } from '../spec/contracts'
+import { type AssetSpec } from '../spec/schema'
 import { formatBytes } from './format'
 import { Icon } from './Icon'
 import { icons } from './icons'
 import { imageUrl } from './referenceImage'
 
 export type Format = 'glb' | 'obj' | 'json'
-export type Status = { text: string; error?: boolean } | null
+export type Status = { text: string; error?: boolean; attempts?: AiAttempt[] } | null
 
 const formats: Record<Format, string> = { glb: 'GLB', obj: 'OBJ', json: 'JSON' }
 const maxSeed = 2 ** 31 - 1
@@ -65,11 +65,52 @@ type SidebarProps = {
   onExport(): void
 }
 
+function AiResponseDetails({ attempts }: { attempts: AiAttempt[] }) {
+  const [copiedAttempt, setCopiedAttempt] = useState<number | null>(null)
+
+  const copyAttempt = (item: AiAttempt) => {
+    const content = item.reasoning ? `${item.reasoning}\n\n${item.text}` : item.text
+    navigator.clipboard?.writeText(content).then(() => {
+      setCopiedAttempt(item.attempt)
+      window.setTimeout(() => setCopiedAttempt((current) => (current === item.attempt ? null : current)), 1500)
+    }, () => {})
+  }
+
+  return (
+    <details className="ai-response">
+      <summary>
+        <span>{attempts.length > 1 ? `AI response (${attempts.length} attempts)` : 'AI response'}</span>
+        <Icon src={icons.chevron} size={12} />
+      </summary>
+      <div className="ai-response-body">
+        {attempts.map((item) => (
+          <div key={item.attempt} className="ai-attempt">
+            <div className="ai-attempt-head mono">
+              <span>Attempt {item.attempt}{item.finishReason ? ` · ${item.finishReason}` : ''}</span>
+              <button type="button" onClick={() => copyAttempt(item)}>
+                {copiedAttempt === item.attempt ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            {item.reasoning && (
+              <details className="ai-reasoning">
+                <summary>Thinking ({item.reasoning.length.toLocaleString()} chars)</summary>
+                <pre className="ai-pre mono">{item.reasoning}</pre>
+              </details>
+            )}
+            <pre className="ai-pre mono">{item.text || '(empty)'}</pre>
+            {item.problem && <p className="ai-problem bad">{item.problem}</p>}
+          </div>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 function CreateForm({
-  assetType, prompt, image, busy, status, promptInputRef,
+  prompt, image, busy, status, promptInputRef,
   onPromptChange, onAttach, onClearImage, onClearPrompt, onCancel, onGenerate, onRefine,
-}: Pick<SidebarProps, 'prompt' | 'image' | 'busy' | 'status' | 'promptInputRef' | 'onPromptChange' | 'onAttach' | 'onClearImage' | 'onClearPrompt' | 'onCancel' | 'onGenerate' | 'onRefine'> & { assetType: Settings['assetType'] }) {
-  const placeholder = image ? 'Add details (optional)…' : assetType === 'character' ? 'Describe a character…' : 'Describe a prop…'
+}: Pick<SidebarProps, 'prompt' | 'image' | 'busy' | 'status' | 'promptInputRef' | 'onPromptChange' | 'onAttach' | 'onClearImage' | 'onClearPrompt' | 'onCancel' | 'onGenerate' | 'onRefine'>) {
+  const placeholder = image ? 'Add details (optional)…' : 'Describe anything to build…'
   return (
     <form className="create-form" onSubmit={onGenerate}>
       <div className="prompt-box">
@@ -112,6 +153,7 @@ function CreateForm({
       </div>
 
       {status && <p role="status" className={status.error ? 'status bad' : 'status'}>{status.text}</p>}
+      {status?.attempts?.length ? <AiResponseDetails attempts={status.attempts} /> : null}
     </form>
   )
 }
@@ -130,7 +172,7 @@ function AdvancedSection({
         <Field label="Platform">
           <select value={settings.platform} onChange={(e) => onUpdate('platform', e.target.value as Settings['platform'])}>
             {(Object.keys(platformBudgets) as Settings['platform'][]).map((p) => (
-              <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)} · {getPlatformBudget(p, settings.assetType).toLocaleString()} tris</option>
+              <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)} · {getPlatformBudget(p, spec.assetType).toLocaleString()} tris</option>
             ))}
           </select>
         </Field>
@@ -211,16 +253,9 @@ export function Sidebar(props: SidebarProps) {
           <span className="brand-mark"><Icon src={icons.brand} size={16} /></span>
           <span className="brand-name">forma</span>
         </div>
-        <div className="segmented type-toggle">
-          {assetTypes.map((type) => (
-            <button key={type} type="button" className={settings.assetType === type ? 'active' : ''} aria-pressed={settings.assetType === type} onClick={() => onUpdate('assetType', type)}>
-              {type === 'prop' ? 'Prop' : 'Character'}
-            </button>
-          ))}
-        </div>
       </header>
 
-      <CreateForm {...props} assetType={settings.assetType} />
+      <CreateForm {...props} />
 
       <div className="sidebar-scroll">
         <section className="section">

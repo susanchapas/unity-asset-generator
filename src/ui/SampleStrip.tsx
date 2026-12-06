@@ -1,14 +1,12 @@
-import type { Settings } from '../spec/contracts'
 import { samples, type SampleKey } from './samples'
 
 type SampleStripProps = {
-  assetType: Settings['assetType']
   selected: SampleKey | null
   onSelect(key: SampleKey): void
 }
 
-export function SampleStrip({ assetType, selected, onSelect }: SampleStripProps) {
-  const keys = (Object.keys(samples) as SampleKey[]).filter((key) => samples[key].assetType === assetType)
+export function SampleStrip({ selected, onSelect }: SampleStripProps) {
+  const keys = Object.keys(samples) as SampleKey[]
   return (
     <div className="samples">
       <span className="samples-label">Samples</span>

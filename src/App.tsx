@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Object3D } from 'three'
 import { disposeObject, downloadBlob, exportGlb, exportObjZip, paintAsset, sanitizeFileName } from './export'
 import { buildPromptCalibration } from './gemini/calibration'
-import { requestSpec } from './gemini/client'
+import { requestSpec, RequestSpecError } from './gemini/client'
 import { buildAsset } from './geometry'
-import { defaultSettings, type ReferenceImage, type Settings } from './spec/contracts'
+import { defaultSettings, type GeneratedAsset, type ReferenceImage, type Settings } from './spec/contracts'
+import type { AssemblySpec } from './spec/assembly'
 import type { AssetSpec } from './spec/schema'
 import { loadReferenceImage } from './ui/referenceImage'
 import { samples, type SampleKey } from './ui/samples'
@@ -40,6 +41,7 @@ async function downloadAsset(format: Format, object: Object3D, spec: AssetSpec) 
 export default function App() {
   const [selected, setSelected] = useState<SampleKey | null>('tree')
   const [spec, setSpec] = useState<AssetSpec>(samples.tree)
+  const [assembly, setAssembly] = useState<AssemblySpec | null>(null)
   const [assetId, setAssetId] = useState(0)
   const [partIndex, setPartIndex] = useState<number | null>(null)
   const [prompt, setPrompt] = useState('')
@@ -61,12 +63,15 @@ export default function App() {
   useEffect(() => () => requestControllerRef.current?.abort(), [])
 
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) => setSettings((current) => ({ ...current, [key]: value }))
-  const loadSpec = (next: AssetSpec) => { setSpec(next); setPartIndex(null); setAssetId((n) => n + 1) }
+  const loadSpec = (next: AssetSpec, nextAssembly: AssemblySpec | null = null) => {
+    setSpec(next); setAssembly(nextAssembly); setPartIndex(null); setAssetId((n) => n + 1)
+  }
   const chooseSample = (key: SampleKey) => {
-    setSelected(key); loadSpec(samples[key]); update('assetType', samples[key].assetType); setStatus(null)
+    setSelected(key); loadSpec(samples[key], null); setStatus(null)
   }
   const editPart = (index: number, edit: PartEdit) => {
     setSpec((current) => ({ ...current, parts: current.parts.map((part, i) => (i === index ? { ...part, ...edit } : part)) }))
+    setAssembly(null)
     setSelected(null)
   }
   const cancelRequest = () => {
@@ -78,7 +83,7 @@ export default function App() {
   }
   const clearPrompt = () => { setPrompt(''); setImage(null); setStatus(null); promptInputRef.current?.focus() }
 
-  const runSpecRequest = async (run: (signal: AbortSignal) => Promise<AssetSpec>) => {
+  const runSpecRequest = async (run: (signal: AbortSignal) => Promise<GeneratedAsset>) => {
     const session = requestSessionRef.current
     const controller = new AbortController()
     requestControllerRef.current = controller
@@ -86,11 +91,15 @@ export default function App() {
     try {
       const next = await run(controller.signal)
       if (requestSessionRef.current !== session || controller.signal.aborted) return
-      loadSpec(next); setSelected(null); setPrompt(''); setImage(null)
-      setStatus({ text: `${next.name} ready (${next.parts.length} parts)` })
+      loadSpec(next.spec, next.assembly); setSelected(null); setPrompt(''); setImage(null)
+      setStatus({ text: `${next.spec.name} ready (${next.spec.parts.length} parts)`, attempts: next.attempts })
     } catch (e) {
       if (requestSessionRef.current !== session || controller.signal.aborted) return
-      setStatus({ text: e instanceof Error ? e.message : String(e), error: true })
+      setStatus({
+        text: e instanceof Error ? e.message : String(e),
+        error: true,
+        attempts: e instanceof RequestSpecError ? e.attempts : undefined,
+      })
     } finally {
       if (requestControllerRef.current === controller) requestControllerRef.current = null
       if (requestSessionRef.current === session) setBusy(false)
@@ -114,7 +123,9 @@ export default function App() {
     try { snapshot = captureThreeViewSnapshot(object) } catch (e) {
       setStatus({ text: e instanceof Error ? e.message : 'Could not capture 3D preview', error: true }); return
     }
-    await runSpecRequest((signal) => requestSpec(text, settings, requestImage, calibration, signal, { spec, snapshot }))
+    await runSpecRequest((signal) =>
+      requestSpec(text, settings, requestImage, calibration, signal, { spec, ...(assembly ? { assembly } : {}), snapshot }),
+    )
   }
   const attach = async (file: File | undefined) => {
     if (!file) return
@@ -143,7 +154,7 @@ export default function App() {
           object={object} spec={spec} assetId={assetId} offset={asset.pivotOffset} triangles={asset.triangles} budget={asset.budget}
           busy={busy} partIndex={partIndex} onSelectPart={setPartIndex} onEditPart={editPart} onCancel={cancelRequest}
         />
-        <SampleStrip assetType={settings.assetType} selected={selected} onSelect={chooseSample} />
+        <SampleStrip selected={selected} onSelect={chooseSample} />
       </section>
     </main>
   )

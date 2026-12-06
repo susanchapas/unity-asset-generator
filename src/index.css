@@ -23,7 +23,6 @@ p{margin:0}
 .segmented{display:flex;gap:2px;height:30px;padding:2px;border:1px solid var(--line);border-radius:7px;background:var(--field)}
 .segmented button{flex:1;padding:0 10px;border-radius:5px;color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap}
 .segmented button.active{background:var(--raised);color:var(--accent);font-weight:600}
-.type-toggle{width:154px}
 
 .create-form{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .prompt-box{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
@@ -42,7 +41,20 @@ p{margin:0}
 .primary{flex:1;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent)}
 .secondary{border:1px solid var(--line);background:var(--raised);color:var(--text)}
 .secondary:hover:not(:disabled){border-color:var(--accent)}
-.status{font-size:12px;line-height:1.4;color:var(--text-2)}
+.status{font-size:12px;line-height:1.4;color:var(--text-2);white-space:pre-wrap;word-break:break-word}
+.ai-response{border:1px solid var(--line);border-radius:7px;background:var(--field)}
+.ai-response>summary{display:flex;align-items:center;justify-content:space-between;height:30px;padding:0 10px;color:var(--text-2);font-size:12px;font-weight:500;list-style:none;cursor:pointer}
+.ai-response>summary::-webkit-details-marker,.ai-reasoning summary::-webkit-details-marker{display:none}
+.ai-response:not([open])>summary img{transform:rotate(-90deg)}
+.ai-response-body{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto;padding:8px 10px;border-top:1px solid var(--line-soft)}
+.ai-attempt{display:flex;flex-direction:column;gap:6px}
+.ai-attempt+.ai-attempt{padding-top:8px;border-top:1px solid var(--line-soft)}
+.ai-attempt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted)}
+.ai-attempt-head button{padding:2px 6px;border:1px solid var(--line);border-radius:4px;background:var(--raised);color:var(--text-2);font-size:11px}
+.ai-attempt-head button:hover{border-color:var(--accent);color:var(--accent)}
+.ai-reasoning summary{color:var(--muted);font-size:11px;cursor:pointer}
+.ai-pre{margin:0;padding:8px;border:1px solid var(--line-soft);border-radius:5px;background:var(--bg);color:var(--text);font-size:11px;line-height:1.4;white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto;user-select:text}
+.ai-problem{font-size:11px;line-height:1.35;white-space:pre-wrap;word-break:break-word}
 
 .sidebar-scroll{flex:1;min-height:0;overflow-y:auto}
 .section{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
