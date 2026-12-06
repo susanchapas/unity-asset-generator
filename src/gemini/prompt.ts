@@ -28,6 +28,8 @@ const fieldsSection = `Fields:
 - cylinder: taper is the top radius as a fraction of the bottom radius. 1 is a straight cylinder, 0 is a cone.
 - capsule: rounded cylinder (pill) aligned along Y before rotation; rotate [90, 0, 0] for horizontal torsos, snouts, or branches.
 - torus: the ring lies in the XY plane. tube is the tube radius as a fraction of the outer radius, from 0.05 to 0.5. Rotate [90, 0, 0] to lie horizontally around a neck or waist.
+- lathe: [radius, y] profile points (each 0 to 1, bottom to top, 2 to 16 points) revolved around Y into smooth curved pots, hats, pear bodies, skirts, or roofs.
+- tube: smooth curved spline along path ([[x, y, z], ...], 2 to 12 local points) with radius (0.02 to 0.5) and taper (0 to 1) for curved tails, floppy ears, handles, scarves, or branches.
 - segments: radial segment count before the detail slider scales it.`
 
 export function buildSystemPrompt(assetType: AssetType = 'prop') {
@@ -41,7 +43,7 @@ Rules:
 - Units are meters. Y is up. Character faces +Z (face, muzzle, and chest toward +Z, back and tail toward -Z, character's left side on +X, right side on -X).
 - Use appropriate stylized scale: adult humanoids are ~1.6 to 1.9 m tall; stylized, chibi, or small creatures/puppies are ~0.6 to 1.2 m tall.
 - Always set "pivot" to "bottom-center" so feet or paws rest cleanly on y = 0 for Unity ground placement and CharacterController.
-- Parts are box, cylinder, capsule, sphere or torus. Strongly prefer "capsule" and "sphere" (never harsh boxes or pointy single-cone tails) for cute, organic, rounded, or stylized creatures and mascots.
+- Parts are box, cylinder, capsule, sphere, torus, lathe or tube. Favor charming Nintendo, Animal Crossing, and Harvest Moon silhouettes with plump "lathe" bodies, skirts, or hats, expressive curved "tube" tails, floppy ears, or scarves, and soft rounded "capsule" and "sphere" proportions with cohesive cozy palettes (never harsh boxes or pointy single-cone tails for organic creatures).
 - Choose species-appropriate anatomy:
   - Bipedal humanoids: stand upright in a symmetrical A-pose (arms angled ~25 to 40 degrees outward and downward from the torso, legs straight and slightly apart) unless a pose is requested. Use rigged naming (Hips, Torso, Neck, Head, LeftShoulder, LeftUpperArm, LeftLowerArm, LeftHand, RightShoulder, RightUpperArm, RightLowerArm, RightHand, LeftUpperLeg, LeftLowerLeg, LeftFoot, RightUpperLeg, RightLowerLeg, RightFoot).
   - Quadrupeds / animals: stand naturally on 4 planted legs with rounded paws resting on y = 0, a horizontal capsule/sphere Torso elongated along Z, an angled Neck and large expressive Head at +Z, floppy or sculpted capsule ears, and a 2-to-3 segment curved capsule tail at -Z (never a single rigid cone).
@@ -68,7 +70,7 @@ ${shots}`
 Rules:
 - Set "assetType" to "prop".
 - Units are meters. Y is up. Use realistic real-world scale (a mug is about 0.1 m tall, a door about 2 m).
-- Parts are box, cylinder, capsule, sphere or torus. Prefer "capsule", "sphere", and "torus" when the calibration asks for rounded silhouettes.
+- Parts are box, cylinder, capsule, sphere, torus, lathe or tube. Encourage charming Nintendo, Animal Crossing, and Harvest Moon silhouettes using plump "lathe" pots, hats, or roofs, curved "tube" handles or branches, and soft rounded "capsule", "sphere", and "torus" forms with cohesive cozy palettes when rounded silhouettes fit.
 - Parts must touch or overlap by 10% to 25%. Never leave a part floating.
 - "pivot" sets the asset origin on the combined bounding box: "bottom-center" or "center". Prefer "bottom-center" for props that stand on the ground.
 - "palette" has 2 to 16 hex colors. Reuse colors. Each part picks one by "paletteIndex" (zero-based).

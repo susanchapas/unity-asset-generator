@@ -1,4 +1,4 @@
-import type { GenerateRequest, PromptCalibration, ReferenceImage, Settings } from '../spec/contracts.ts'
+import type { GenerateRequest, PromptCalibration, ReferenceImage, RefineContext, Settings } from '../spec/contracts.ts'
 import { assetSpecSchema, type AssetSpec } from '../spec/schema.ts'
 import { buildPromptCalibration } from './calibration.ts'
 
@@ -7,6 +7,7 @@ export function buildGenerateRequest(
   settings: Settings,
   image?: ReferenceImage,
   calibration?: PromptCalibration,
+  refine?: RefineContext,
 ): GenerateRequest {
   const trimmed = prompt.trim()
   const resolvedCalibration = calibration ?? buildPromptCalibration(trimmed, settings, Boolean(image))
@@ -15,6 +16,7 @@ export function buildGenerateRequest(
     settings,
     calibration: resolvedCalibration,
     ...(image ? { image } : {}),
+    ...(refine ? { refine } : {}),
   }
 }
 
@@ -24,11 +26,12 @@ export async function requestSpec(
   image?: ReferenceImage,
   calibration?: PromptCalibration,
   signal?: AbortSignal,
+  refine?: RefineContext,
 ): Promise<AssetSpec> {
   const res = await fetch('/api/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(buildGenerateRequest(prompt, settings, image, calibration)),
+    body: JSON.stringify(buildGenerateRequest(prompt, settings, image, calibration, refine)),
     ...(signal ? { signal } : {}),
   })
   const body: unknown = await res.json().catch(() => null)

@@ -23,6 +23,7 @@ export default {
           body.data.settings,
           body.data.image,
           body.data.calibration,
+          body.data.refine,
         ),
       )
     } catch (e) {

@@ -13,7 +13,8 @@ const scaledSegments = (part: Part, detail: number) =>
     ? Math.min(MAX_SEGMENTS, Math.max(MIN_SEGMENTS, Math.round(part.segments * 2 ** (detail * 2 - 1))))
     : MIN_SEGMENTS
 
-const triangleCount = (geometry: BufferGeometry) => geometry.getAttribute('position').count / 3
+const triangleCount = (geometry: BufferGeometry) =>
+  (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3
 
 /** Scales and centers the geometry so its bounding box is exactly `size`. */
 function fitToSize(geometry: BufferGeometry, size: Part['size']) {
@@ -22,7 +23,7 @@ function fitToSize(geometry: BufferGeometry, size: Part['size']) {
   const extent = box.getSize(new Vector3())
   const center = box.getCenter(new Vector3())
   geometry.translate(-center.x, -center.y, -center.z)
-  geometry.scale(size[0] / extent.x, size[1] / extent.y, size[2] / extent.z)
+  geometry.scale(size[0] / (extent.x || 1), size[1] / (extent.y || 1), size[2] / (extent.z || 1))
 }
 
 /** Vertices sharing a position get the same offset, so no cracks open. */
@@ -43,9 +44,9 @@ function jitterVertices(geometry: BufferGeometry, amplitude: number, seed: numbe
   }
 }
 
-function buildPart(part: Part, index: number, segments: number, settings: Settings) {
-  const raw = buildPrimitive(part, segments, settings.roundness)
+function finalizePart(raw: BufferGeometry, part: Part, index: number, settings: Settings) {
   const geometry = raw.index ? raw.toNonIndexed() : raw
+  if (raw.index) raw.dispose()
   for (const name of Object.keys(geometry.attributes)) if (name !== 'position') geometry.deleteAttribute(name)
   fitToSize(geometry, part.size)
   jitterVertices(geometry, settings.jitter * 0.05 * Math.min(...part.size), settings.seed + index * 7919)
@@ -129,7 +130,7 @@ function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpe
     geometry.translate(offset.x, offset.y, offset.z)
     const primitive = parts[i].primitive
     if (!smooth || primitive === 'box') geometry.computeVertexNormals()
-    else if (primitive === 'cylinder') computeSmoothNormals(geometry, 60)
+    else if (primitive === 'cylinder' || primitive === 'lathe' || primitive === 'tube') computeSmoothNormals(geometry, 60)
     else computeSmoothNormals(geometry, 180)
   })
   return offset.toArray()
@@ -139,8 +140,8 @@ function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpe
 export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
   const budget = getPlatformBudget(settings.platform, spec.assetType)
   const segments = spec.parts.map((part) => scaledSegments(part, settings.detail))
-  const geometries = spec.parts.map((part, i) => buildPart(part, i, segments[i], settings))
-  const triangles = geometries.map(triangleCount)
+  const raws = spec.parts.map((part, i) => buildPrimitive(part, segments[i], settings.roundness))
+  const triangles = raws.map(triangleCount)
 
   const total = () => triangles.reduce((sum, n) => sum + n, 0)
   while (total() > budget) {
@@ -151,10 +152,12 @@ export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
     })
     if (target < 0) break
     segments[target]--
-    geometries[target] = buildPart(spec.parts[target], target, segments[target], settings)
-    triangles[target] = triangleCount(geometries[target])
+    raws[target].dispose()
+    raws[target] = buildPrimitive(spec.parts[target], segments[target], settings.roundness)
+    triangles[target] = triangleCount(raws[target])
   }
 
+  const geometries = raws.map((raw, i) => finalizePart(raw, spec.parts[i], i, settings))
   const smooth = settings.roundness >= 0.5
   const pivotOffset = applyPivot(geometries, spec.parts, spec.pivot, smooth)
   const parts = spec.parts.map(({ name, paletteIndex }, i) => ({ name, paletteIndex, geometry: geometries[i] }))

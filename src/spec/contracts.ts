@@ -1,6 +1,6 @@
 import type { BufferGeometry } from 'three'
 import { z } from 'zod'
-import { assetTypeSchema, type AssetType } from './schema.ts'
+import { assetSpecSchema, assetTypeSchema, type AssetType } from './schema.ts'
 
 /** Maximum triangles per asset for each platform preset (prop defaults). */
 export const platformBudgets = { mobile: 500, desktop: 2000, hero: 8000 } as const
@@ -65,14 +65,22 @@ export const referenceImageSchema = z.object({
 
 export type ReferenceImage = z.infer<typeof referenceImageSchema>
 
+export const refineContextSchema = z.object({
+  spec: assetSpecSchema,
+  snapshot: referenceImageSchema,
+})
+
+export type RefineContext = z.infer<typeof refineContextSchema>
+
 export const generateRequestSchema = z
   .object({
     prompt: z.string().trim().max(500),
     settings: settingsSchema,
     calibration: promptCalibrationSchema.optional(),
     image: referenceImageSchema.optional(),
+    refine: refineContextSchema.optional(),
   })
-  .refine((body) => body.prompt || body.image, 'Enter a prompt or attach a reference image')
+  .refine((body) => Boolean(body.prompt || body.image || body.refine), 'Enter a prompt, attach a reference image, or refine the current asset')
   .refine(
     (body) =>
       !body.calibration ||
@@ -88,7 +96,7 @@ export const defaultSettings: Settings = {
   assetType: 'prop',
   detail: 0.5,
   platform: 'desktop',
-  roundness: 0,
+  roundness: 0.7,
   jitter: 0,
   paletteStyle: 'auto',
   seed: 1,

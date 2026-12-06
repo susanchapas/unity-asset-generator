@@ -36,7 +36,8 @@
 .attachment{position:relative;align-self:flex-start;margin-bottom:6px}.attachment img{display:block;width:48px;height:48px;object-fit:cover;border:1px solid var(--line);border-radius:6px}.attachment button{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:16px;height:16px;border:1px solid var(--line);border-radius:50%;background:var(--raised);color:var(--text);font-size:11px;line-height:1}
 .message .bubble p{color:var(--text)}.message .reference{display:block;max-width:100%;max-height:160px;margin-bottom:8px;border-radius:6px}
 .primary,.secondary{display:flex;align-items:center;justify-content:center;gap:7px;height:34px;border-radius:6px;font-size:11px;font-weight:600}.primary{border:1px solid var(--accent);background:var(--accent);color:var(--on-accent)}.primary:disabled{opacity:.5}
-.secondary{height:32px;border:1px solid var(--line);background:var(--raised);color:var(--text)}.secondary:hover{border-color:var(--accent)}
+.secondary{height:32px;border:1px solid var(--line);background:var(--raised);color:var(--text)}.secondary:hover:not(:disabled){border-color:var(--accent)}.secondary:disabled{opacity:.5}
+.composer-actions{display:flex;gap:8px}.composer-actions .primary{flex:1;min-width:0}.composer-actions .secondary{height:34px;padding:0 11px;white-space:nowrap}
 .cost{display:flex;justify-content:space-between;color:var(--muted);font-size:9px}.cost span:last-child{color:var(--text-2)}
 
 .preview{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--stage)}.preview-heading{background:var(--panel)}.preview-heading small{color:var(--muted);font-size:9px;font-weight:400}

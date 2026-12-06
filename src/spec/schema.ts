@@ -41,6 +41,20 @@ export const partSchema = z.discriminatedUnion('primitive', [
     /** Tube radius as a fraction of the outer radius. Ring lies in the XY plane. */
     tube: z.number().min(0.05).max(0.5),
   }),
+  z.object({
+    ...partBase,
+    primitive: z.literal('lathe'),
+    segments,
+    profile: z.array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])).min(2).max(16),
+  }),
+  z.object({
+    ...partBase,
+    primitive: z.literal('tube'),
+    segments,
+    path: z.array(vec3).min(2).max(12),
+    radius: z.number().min(0.02).max(0.5),
+    taper: z.number().min(0).max(1),
+  }),
 ])
 
 export const assetTypes = ['prop', 'character'] as const

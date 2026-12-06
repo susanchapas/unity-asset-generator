@@ -1,4 +1,4 @@
-import { Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three'
+import { Float32BufferAttribute, Group, Material, Mesh, MeshStandardMaterial, Object3D, Texture } from 'three'
 import type { BuiltAsset, Settings } from '../spec/contracts'
 import { cellUv, createPaletteTexture, linearColor } from './palette'
 
@@ -36,4 +36,19 @@ export function paintAsset(asset: BuiltAsset, palette: string[], mode: Settings[
     group.add(mesh)
   }
   return group
+}
+
+export function disposeObject(object: Object3D): void {
+  const materials = new Set<Material>()
+  object.traverse((child) => {
+    if (!(child instanceof Mesh)) return
+    child.geometry.dispose()
+    for (const material of [child.material].flat()) {
+      if (material) materials.add(material)
+    }
+  })
+  for (const material of materials) {
+    if ('map' in material && material.map instanceof Texture) material.map.dispose()
+    material.dispose()
+  }
 }

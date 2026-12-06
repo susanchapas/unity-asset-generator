@@ -1,5 +1,6 @@
-import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Euler, Matrix4, SphereGeometry, TorusGeometry } from 'three'
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Euler, Matrix4, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import type { BufferGeometry } from 'three'
+import { buildPrimitive } from '../geometry/primitives'
 import type { BuiltAsset } from '../spec/contracts'
 import type { AssetSpec, Part } from '../spec/schema'
 import crate from '../spec/samples/crate.json'
@@ -66,6 +67,16 @@ function partGeometry(part: Part): BufferGeometry {
       return new SphereGeometry(0.5, part.segments, Math.max(2, part.segments - 1)).scale(sx, sy, sz)
     case 'torus':
       return new TorusGeometry(0.5 - part.tube * 0.5, part.tube * 0.5, 4, part.segments).scale(sx, sy, sz)
+    case 'lathe':
+    case 'tube': {
+      const geometry = buildPrimitive(part, part.segments, 0)
+      geometry.computeBoundingBox()
+      const box = geometry.boundingBox!
+      const extent = box.getSize(new Vector3())
+      const center = box.getCenter(new Vector3())
+      geometry.translate(-center.x, -center.y, -center.z)
+      return geometry.scale(sx / (extent.x || 1), sy / (extent.y || 1), sz / (extent.z || 1))
+    }
   }
 }
 

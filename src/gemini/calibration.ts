@@ -13,8 +13,8 @@ export function buildPromptCalibration(prompt: string, settings: Settings, hasIm
     settings.roundness <= 0.33
       ? { tag: 'blocky', directive: 'prefer angular, blocky shapes (boxes) over rounded ones' }
       : settings.roundness >= 0.66
-        ? { tag: 'rounded', directive: 'strongly prefer smooth rounded shapes (spheres, capsules, tori) with 12–18 segments; avoid angular boxes and sharp pointy cones' }
-        : { tag: 'mixed', directive: 'mix rounded (capsule, sphere) and angular shapes cleanly' }
+        ? { tag: 'rounded', directive: 'strongly prefer cozy rounded shapes (spheres, capsules, tori, lathe profiles, curved tubes) with 12–18 segments; avoid angular boxes and sharp pointy cones' }
+        : { tag: 'mixed', directive: 'mix rounded (capsule, sphere, lathe, tube) and angular shapes cleanly' }
 
   const surface =
     settings.jitter <= 0.1

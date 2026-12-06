@@ -1,6 +1,6 @@
 import { ThinkingLevel, type Content, type GoogleGenAI } from '@google/genai'
 import { z } from 'zod'
-import type { PromptCalibration, ReferenceImage, Settings } from '../spec/contracts.ts'
+import type { PromptCalibration, ReferenceImage, RefineContext, Settings } from '../spec/contracts.ts'
 import { assetSpecSchema, type AssetSpec } from '../spec/schema.ts'
 import { buildPromptCalibration } from './calibration.ts'
 import { buildSystemPrompt } from './prompt.ts'
@@ -14,6 +14,28 @@ export const responseJsonSchema = JSON.parse(
   JSON.stringify(z.toJSONSchema(assetSpecSchema), (key, value) => (unsupported.has(key) ? undefined : value)),
 )
 
+function buildUserParts(
+  prompt: string,
+  calibration: PromptCalibration,
+  image?: ReferenceImage,
+  refine?: RefineContext,
+): NonNullable<Content['parts']> {
+  if (!refine) {
+    const request = { text: calibration.calibratedPrompt }
+    return image ? [{ inlineData: image }, request] : [request]
+  }
+  const extra = prompt.trim()
+  const direction = extra ? `\nExtra user direction: ${extra}` : ''
+  const critique = `Inspect the attached 3-angle render (front, 3/4, side) of the current 3D asset and refine its JSON spec.
+Fix awkward proportions, floating gaps, intersections, and stiff or blocky silhouettes into a charming Nintendo / Animal Crossing style using smooth "lathe", "tube", "capsule", and "sphere" primitives where appropriate while preserving the asset's identity and palette cohesion.${direction}
+
+${calibration.calibratedPrompt}
+
+Current JSON spec:
+${JSON.stringify(refine.spec)}`
+  return [...(image ? [{ inlineData: image }] : []), { inlineData: refine.snapshot }, { text: critique }]
+}
+
 /** Asks Gemini for an asset spec, retrying once with the validation issues. */
 export async function generateSpec(
   ai: Pick<GoogleGenAI, 'models'>,
@@ -21,10 +43,10 @@ export async function generateSpec(
   settings: Settings,
   image?: ReferenceImage,
   calibration?: PromptCalibration,
+  refine?: RefineContext,
 ): Promise<AssetSpec> {
   const resolvedCalibration = calibration ?? buildPromptCalibration(prompt, settings, !!image)
-  const request = { text: resolvedCalibration.calibratedPrompt }
-  const contents: Content[] = [{ role: 'user', parts: image ? [{ inlineData: image }, request] : [request] }]
+  const contents: Content[] = [{ role: 'user', parts: buildUserParts(prompt, resolvedCalibration, image, refine) }]
   let problem = ''
 
   for (let attempt = 0; attempt < 2; attempt++) {
