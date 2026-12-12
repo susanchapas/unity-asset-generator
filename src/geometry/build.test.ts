@@ -204,4 +204,68 @@ describe('buildAsset', () => {
     expect(mobile.triangles).toBeLessThanOrEqual(mobile.budget)
     expect(headTris).toBeGreaterThan(eyeTris)
   })
+
+  it('applies per-part detail, roundness, jitter, and seed overrides without affecting siblings', () => {
+    const baseSpec: AssetSpec = {
+      name: 'TwoParts',
+      assetType: 'prop',
+      palette: ['#ffffff'],
+      pivot: 'bottom-center',
+      parts: [
+        { name: 'SphereA', primitive: 'sphere', segments: 12, size: [1, 1, 1], position: [-1, 0.5, 0], rotation: [0, 0, 0], paletteIndex: 0 },
+        { name: 'SphereB', primitive: 'sphere', segments: 12, size: [1, 1, 1], position: [1, 0.5, 0], rotation: [0, 0, 0], paletteIndex: 0 },
+        { name: 'BoxA', primitive: 'box', size: [1, 1, 1], position: [3, 0.5, 0], rotation: [0, 0, 0], paletteIndex: 0 },
+        { name: 'BoxB', primitive: 'box', size: [1, 1, 1], position: [5, 0.5, 0], rotation: [0, 0, 0], paletteIndex: 0 },
+      ],
+    }
+
+    const base = buildAsset(baseSpec, settingsFor({ detail: 0.5, roundness: 0, jitter: 0, seed: 1 }))
+    const overriddenSpec: AssetSpec = {
+      ...baseSpec,
+      parts: [
+        { ...baseSpec.parts[0], detail: 1, roundness: 1, jitter: 0.5, seed: 99 },
+        baseSpec.parts[1],
+        { ...baseSpec.parts[2], roundness: 1 },
+        baseSpec.parts[3],
+      ],
+    }
+    const edited = buildAsset(overriddenSpec, settingsFor({ detail: 0.5, roundness: 0, jitter: 0, seed: 1 }))
+
+    expect(edited.parts[0].geometry.getAttribute('position').count).toBeGreaterThan(
+      base.parts[0].geometry.getAttribute('position').count,
+    )
+    expect(edited.parts[1].geometry.getAttribute('position').count).toBe(
+      base.parts[1].geometry.getAttribute('position').count,
+    )
+    expect(edited.parts[0].smooth).toBe(true)
+    expect(edited.parts[1].smooth).toBe(false)
+    // BoxA is chamfered (more than 12 tris), BoxB stays plain 12 tris
+    expect(edited.parts[2].geometry.getAttribute('position').count / 3).toBeGreaterThan(12)
+    expect(edited.parts[3].geometry.getAttribute('position').count / 3).toBe(12)
+
+    // Changing seed on SphereA changes SphereA jittered vertices without touching SphereB's shape
+    const reseededSpec: AssetSpec = {
+      ...overriddenSpec,
+      parts: [{ ...overriddenSpec.parts[0], seed: 100 }, ...overriddenSpec.parts.slice(1)],
+    }
+    const reseeded = buildAsset(reseededSpec, settingsFor({ detail: 0.5, roundness: 0, jitter: 0, seed: 1 }))
+    const relative = (geometry: AssetSpec extends never ? never : (typeof edited.parts)[0]['geometry'], pivot: [number, number, number]) => {
+      const pos = geometry.getAttribute('position')
+      const out: number[] = []
+      for (let i = 0; i < pos.count; i++) {
+        out.push(
+          Number((pos.getX(i) - pivot[0]).toFixed(5)) || 0,
+          Number((pos.getY(i) - pivot[1]).toFixed(5)) || 0,
+          Number((pos.getZ(i) - pivot[2]).toFixed(5)) || 0,
+        )
+      }
+      return out
+    }
+    expect(relative(reseeded.parts[0].geometry, reseeded.pivotOffset)).not.toEqual(
+      relative(edited.parts[0].geometry, edited.pivotOffset),
+    )
+    expect(relative(reseeded.parts[1].geometry, reseeded.pivotOffset)).toEqual(
+      relative(edited.parts[1].geometry, edited.pivotOffset),
+    )
+  })
 })

@@ -1,5 +1,6 @@
 import { Box3, BufferGeometry, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { inferAppendage } from '../editor/appendages'
 import { getPlatformBudget, type BuiltAsset, type BuiltPart, type Settings } from '../spec/contracts'
 import type { AssetSpec, Part } from '../spec/schema'
 import { buildPrimitive } from './primitives'
@@ -44,11 +45,14 @@ function jitterVertices(geometry: BufferGeometry, amplitude: number, seed: numbe
 }
 
 function buildPart(part: Part, index: number, segments: number, settings: Settings) {
-  const raw = buildPrimitive(part, segments, settings.roundness)
+  const roundness = part.roundness ?? settings.roundness
+  const jitter = part.jitter ?? settings.jitter
+  const seed = part.seed ?? settings.seed
+  const raw = buildPrimitive(part, segments, roundness)
   const geometry = raw.index ? raw.toNonIndexed() : raw
   for (const name of Object.keys(geometry.attributes)) if (name !== 'position') geometry.deleteAttribute(name)
   fitToSize(geometry, part.size)
-  jitterVertices(geometry, settings.jitter * 0.05 * Math.min(...part.size), settings.seed + index * 7919)
+  jitterVertices(geometry, jitter * 0.05 * Math.min(...part.size), seed + index * 7919)
   const [rx, ry, rz] = part.rotation.map(MathUtils.degToRad)
   const rotation = new Quaternion().setFromEuler(new Euler(rx, ry, rz, 'XYZ'))
   geometry.applyMatrix4(new Matrix4().compose(new Vector3(...part.position), rotation, new Vector3(1, 1, 1)))
@@ -117,7 +121,7 @@ function computeSmoothNormals(geometry: BufferGeometry, creaseAngleDeg: number) 
   normal.needsUpdate = true
 }
 
-function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpec['pivot'], smooth: boolean) {
+function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpec['pivot'], settings: Settings) {
   const bounds = new Box3()
   for (const geometry of geometries) {
     geometry.computeBoundingBox()
@@ -128,7 +132,8 @@ function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpe
   geometries.forEach((geometry, i) => {
     geometry.translate(offset.x, offset.y, offset.z)
     const primitive = parts[i].primitive
-    if (!smooth || primitive === 'box') geometry.computeVertexNormals()
+    const partSmooth = (parts[i].roundness ?? settings.roundness) >= 0.5
+    if (!partSmooth || primitive === 'box') geometry.computeVertexNormals()
     else if (primitive === 'cylinder') computeSmoothNormals(geometry, 60)
     else computeSmoothNormals(geometry, 180)
   })
@@ -138,7 +143,7 @@ function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpe
 /** Builds every part, then lowers segment counts of the highest triangle-density parts until the platform budget is met. */
 export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
   const budget = getPlatformBudget(settings.platform, spec.assetType)
-  const segments = spec.parts.map((part) => scaledSegments(part, settings.detail))
+  const segments = spec.parts.map((part) => scaledSegments(part, part.detail ?? settings.detail))
   const geometries = spec.parts.map((part, i) => buildPart(part, i, segments[i], settings))
   const triangles = geometries.map(triangleCount)
   const partScale = spec.parts.map((part) => {
@@ -166,8 +171,14 @@ export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
   }
 
   const smooth = settings.roundness >= 0.5
-  const pivotOffset = applyPivot(geometries, spec.parts, spec.pivot, smooth)
-  const parts = spec.parts.map(({ name, paletteIndex }, i) => ({ name, paletteIndex, geometry: geometries[i] }))
+  const pivotOffset = applyPivot(geometries, spec.parts, spec.pivot, settings)
+  const parts = spec.parts.map((part, i) => ({
+    name: part.name,
+    paletteIndex: part.paletteIndex,
+    geometry: geometries[i],
+    smooth: (part.roundness ?? settings.roundness) >= 0.5,
+    appendage: inferAppendage(part, spec),
+  }))
   return { name: spec.name, parts, triangles: total(), budget, pivotOffset, smooth }
 }
 

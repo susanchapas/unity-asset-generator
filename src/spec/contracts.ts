@@ -100,6 +100,8 @@ export interface BuiltPart {
   paletteIndex: number
   /** Non-indexed, flat or crease-smoothed normals, in asset space with the pivot applied. No uv or color attributes. */
   geometry: BufferGeometry
+  smooth?: boolean
+  appendage?: string
 }
 
 export interface BuiltAsset {

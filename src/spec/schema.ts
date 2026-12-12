@@ -15,6 +15,11 @@ const partBase = {
   /** Euler angles in degrees, XYZ order. */
   rotation: vec3,
   paletteIndex: z.int().min(0),
+  appendage: z.string().min(1).max(40).optional(),
+  detail: z.number().min(0).max(1).optional(),
+  roundness: z.number().min(0).max(1).optional(),
+  jitter: z.number().min(0).max(1).optional(),
+  seed: z.int().min(0).max(2 ** 31 - 1).optional(),
 }
 
 export const partSchema = z.discriminatedUnion('primitive', [
