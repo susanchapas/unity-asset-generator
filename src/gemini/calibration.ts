@@ -6,7 +6,13 @@ export function buildPromptCalibration(prompt: string, settings: Settings, hasIm
     settings.detail <= 0.33
       ? { tag: 'minimal', directive: 'use as few parts as possible' }
       : settings.detail >= 0.66
-        ? { tag: 'intricate', directive: 'use rich modular sub-parts for secondary details (cheeks, paws, brows, collar/tag, multi-segment curved tail) and 12–18 segments on major shapes' }
+        ? {
+            tag: 'intricate',
+            directive:
+              settings.assetType === 'character'
+                ? 'use rich modular sub-parts for charming details (cheeks, paws, brows, scarf/collar, curved tail) and 12–18 segments on major shapes'
+                : 'use rich modular sub-parts for charming details (trims, spots, buttons, handles, rims) and 12–18 segments on major shapes',
+          }
         : { tag: 'balanced', directive: 'use a moderate number of clean, well-proportioned parts' }
 
   const roundness =
@@ -79,7 +85,7 @@ export function buildPromptCalibration(prompt: string, settings: Settings, hasIm
 
   const characterLine =
     settings.assetType === 'character'
-      ? '\n- character conventions: use species-appropriate anatomy facing +Z with "bottom-center" pivot (upright A-pose with rigged Left*/Right* limbs for humanoids; planted 4-legged stance with horizontal capsule torso, rounded paws on y=0, and multi-segment curved capsule tail for quadrupeds), overlap joints 15–30%, embed eyes/highlights/nose flush inside the head, and enforce exact X=0 symmetry'
+      ? '\n- character conventions: face +Z with "bottom-center" pivot, chibi/toy proportions, 15–30% joint overlaps, flush-embedded eyes/nose, and exact X=0 symmetry'
       : ''
 
   const calibratedPrompt = `${subject}

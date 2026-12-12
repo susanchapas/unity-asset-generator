@@ -88,7 +88,7 @@ export const defaultSettings: Settings = {
   assetType: 'prop',
   detail: 0.5,
   platform: 'desktop',
-  roundness: 0,
+  roundness: 0.85,
   jitter: 0,
   paletteStyle: 'auto',
   seed: 1,

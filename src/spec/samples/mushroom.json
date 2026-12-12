@@ -1,0 +1,22 @@
+{
+  "name": "Toadstool Mushroom",
+  "assetType": "prop",
+  "palette": ["#e84848", "#fff5e4", "#f5d7b2", "#2b1d18", "#ffffff", "#ff8c94"],
+  "pivot": "bottom-center",
+  "parts": [
+    { "name": "Stem", "primitive": "capsule", "segments": 16, "size": [0.24, 0.28, 0.24], "position": [0, 0.14, 0], "rotation": [0, 0, 0], "paletteIndex": 1 },
+    { "name": "StemCollar", "primitive": "torus", "segments": 14, "tube": 0.28, "size": [0.26, 0.26, 0.06], "position": [0, 0.25, 0], "rotation": [90, 0, 0], "paletteIndex": 2 },
+    { "name": "Cap", "primitive": "sphere", "segments": 18, "size": [0.46, 0.3, 0.46], "position": [0, 0.36, 0], "rotation": [0, 0, 0], "paletteIndex": 0 },
+    { "name": "SpotTop", "primitive": "sphere", "segments": 12, "size": [0.16, 0.08, 0.16], "position": [0, 0.495, 0], "rotation": [0, 0, 0], "paletteIndex": 1 },
+    { "name": "SpotFront", "primitive": "sphere", "segments": 12, "size": [0.14, 0.12, 0.08], "position": [0, 0.39, 0.205], "rotation": [-18, 0, 0], "paletteIndex": 1 },
+    { "name": "SpotBack", "primitive": "sphere", "segments": 12, "size": [0.14, 0.12, 0.08], "position": [0, 0.39, -0.205], "rotation": [18, 0, 0], "paletteIndex": 1 },
+    { "name": "SpotLeft", "primitive": "sphere", "segments": 12, "size": [0.08, 0.12, 0.14], "position": [0.205, 0.39, 0], "rotation": [0, 0, 18], "paletteIndex": 1 },
+    { "name": "SpotRight", "primitive": "sphere", "segments": 12, "size": [0.08, 0.12, 0.14], "position": [-0.205, 0.39, 0], "rotation": [0, 0, -18], "paletteIndex": 1 },
+    { "name": "LeftEye", "primitive": "capsule", "segments": 10, "size": [0.028, 0.056, 0.024], "position": [0.042, 0.155, 0.112], "rotation": [0, 18, 0], "paletteIndex": 3 },
+    { "name": "RightEye", "primitive": "capsule", "segments": 10, "size": [0.028, 0.056, 0.024], "position": [-0.042, 0.155, 0.112], "rotation": [0, -18, 0], "paletteIndex": 3 },
+    { "name": "LeftEyeHighlight", "primitive": "sphere", "segments": 8, "size": [0.011, 0.011, 0.01], "position": [0.038, 0.168, 0.122], "rotation": [0, 0, 0], "paletteIndex": 4 },
+    { "name": "RightEyeHighlight", "primitive": "sphere", "segments": 8, "size": [0.011, 0.011, 0.01], "position": [-0.038, 0.168, 0.122], "rotation": [0, 0, 0], "paletteIndex": 4 },
+    { "name": "LeftCheek", "primitive": "sphere", "segments": 8, "size": [0.034, 0.022, 0.018], "position": [0.072, 0.125, 0.095], "rotation": [0, 34, 0], "paletteIndex": 5 },
+    { "name": "RightCheek", "primitive": "sphere", "segments": 8, "size": [0.034, 0.022, 0.018], "position": [-0.072, 0.125, 0.095], "rotation": [0, -34, 0], "paletteIndex": 5 }
+  ]
+}

@@ -1,5 +1,4 @@
 import { ThinkingLevel, type Content, type GoogleGenAI } from '@google/genai'
-import { z } from 'zod'
 import type { PromptCalibration, ReferenceImage, Settings } from '../spec/contracts.ts'
 import { assetSpecSchema, type AssetSpec } from '../spec/schema.ts'
 import { buildPromptCalibration } from './calibration.ts'
@@ -7,12 +6,11 @@ import { buildSystemPrompt } from './prompt.ts'
 
 export const model = 'gemini-3.5-flash'
 
-/** Gemini rejects schemas with many bounds, so Zod enforces them after the response instead. */
-const unsupported = new Set(['$schema', 'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'pattern'])
-
-export const responseJsonSchema = JSON.parse(
-  JSON.stringify(z.toJSONSchema(assetSpecSchema), (key, value) => (unsupported.has(key) ? undefined : value)),
-)
+function stripCodeFences(raw: string): string {
+  const trimmed = raw.trim()
+  const match = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed)
+  return match ? match[1] : trimmed
+}
 
 /** Asks Gemini for an asset spec, retrying once with the validation issues. */
 export async function generateSpec(
@@ -21,6 +19,7 @@ export async function generateSpec(
   settings: Settings,
   image?: ReferenceImage,
   calibration?: PromptCalibration,
+  signal?: AbortSignal,
 ): Promise<AssetSpec> {
   const resolvedCalibration = calibration ?? buildPromptCalibration(prompt, settings, !!image)
   const request = { text: resolvedCalibration.calibratedPrompt }
@@ -28,22 +27,25 @@ export async function generateSpec(
   let problem = ''
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    // Gemini 3.5 Flash's constrained decoding corrupts hex strings in `palette`,
+    // so we use JSON mode + prompt contract + Zod validation instead of responseJsonSchema.
     const response = await ai.models.generateContent({
       model,
       contents,
       config: {
         systemInstruction: buildSystemPrompt(settings.assetType),
         responseMimeType: 'application/json',
-        responseJsonSchema,
-        seed: settings.seed,
+        seed: attempt === 0 ? settings.seed : (settings.seed + attempt) % 2_147_483_647,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+        httpOptions: { timeout: 90_000 },
+        ...(signal ? { abortSignal: signal } : {}),
       },
     })
     const text = response.text ?? ''
 
     let json: unknown
     try {
-      json = JSON.parse(text)
+      json = JSON.parse(stripCodeFences(text))
     } catch {
       problem = 'The response was not valid JSON.'
     }
@@ -57,8 +59,9 @@ export async function generateSpec(
       }
     }
 
+    const modelContent = response.candidates?.[0]?.content
     contents.push(
-      { role: 'model', parts: [{ text }] },
+      modelContent?.parts?.length ? { ...modelContent, role: 'model' } : { role: 'model', parts: [{ text }] },
       { role: 'user', parts: [{ text: `The spec is invalid. Fix these issues and answer with the full corrected JSON spec:\n${problem}` }] },
     )
   }

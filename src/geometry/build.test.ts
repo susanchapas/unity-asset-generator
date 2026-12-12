@@ -186,4 +186,22 @@ describe('buildAsset', () => {
     }
     expect(capNormals.has('0.00,1.00,0.00')).toBe(true)
   })
+
+  it('decimates high-density tiny parts before large focal parts under tight budgets', () => {
+    const spec: AssetSpec = {
+      name: 'HeroHead',
+      assetType: 'prop',
+      palette: ['#ffffff'],
+      pivot: 'bottom-center',
+      parts: [
+        { name: 'Head', primitive: 'sphere', segments: 18, size: [0.4, 0.4, 0.4], position: [0, 0.2, 0], rotation: [0, 0, 0], paletteIndex: 0 },
+        { name: 'EyeHighlight', primitive: 'sphere', segments: 18, size: [0.02, 0.02, 0.02], position: [0, 0.2, 0.2], rotation: [0, 0, 0], paletteIndex: 0 },
+      ],
+    }
+    const mobile = buildAsset(spec, settingsFor({ platform: 'mobile', detail: 0.75 }))
+    const headTris = mobile.parts[0].geometry.getAttribute('position').count / 3
+    const eyeTris = mobile.parts[1].geometry.getAttribute('position').count / 3
+    expect(mobile.triangles).toBeLessThanOrEqual(mobile.budget)
+    expect(headTris).toBeGreaterThan(eyeTris)
+  })
 })

@@ -48,12 +48,31 @@ export const assetTypeSchema = z.enum(assetTypes)
 export type AssetType = z.infer<typeof assetTypeSchema>
 export const maxPartsByAssetType: Record<AssetType, number> = { prop: 32, character: 64 }
 
+/** Accepts #rgb, #rrggbb, #rrggbbaa, 0xrrggbb, rgb/rgba, with or without "#", and annotated hex values, normalizing to lowercase #rrggbb. */
+const hexColorSchema = z
+  .string()
+  .describe('6-digit hex color, e.g. "#a86636"')
+  .transform((value) => {
+    const trimmed = value.trim()
+    const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.exec(trimmed)
+    if (rgb) {
+      return `#${[rgb[1], rgb[2], rgb[3]].map((c) => Math.min(255, Math.max(0, Number(c))).toString(16).padStart(2, '0')).join('')}`
+    }
+    const hex = trimmed.replace(/^(?:#|0x)/i, '').toLowerCase()
+    if (/^[0-9a-f]{3}$/.test(hex)) return `#${[...hex].map((c) => c + c).join('')}`
+    if (/^[0-9a-f]{8}$/.test(hex)) return `#${hex.slice(0, 6)}`
+    const embedded = /(?:^|[^0-9a-f])(?:#|0x)([0-9a-f]{6})(?:[0-9a-f]{2})?(?![0-9a-f])/i.exec(trimmed)
+    if (embedded) return `#${embedded[1].toLowerCase()}`
+    return `#${hex}`
+  })
+  .pipe(z.string().regex(/^#[0-9a-f]{6}$/))
+
 export const assetSpecSchema = z
   .object({
     name: z.string().min(1).max(40),
     assetType: assetTypeSchema,
     /** Up to 16 colors, one per 16×16 cell of the 64×64 palette texture. */
-    palette: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).min(1).max(16),
+    palette: z.array(hexColorSchema).min(1).max(16),
     /** Where the asset origin sits on its combined bounding box. */
     pivot: z.enum(['bottom-center', 'center']),
     parts: z.array(partSchema).min(1).max(64),

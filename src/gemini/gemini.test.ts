@@ -6,7 +6,7 @@ import knight from '../spec/samples/knight.json'
 import mug from '../spec/samples/mug.json'
 import { buildPromptCalibration, formatCalibrationSummary } from './calibration.ts'
 import { buildGenerateRequest, requestSpec } from './client.ts'
-import { generateSpec, model, responseJsonSchema } from './generate.ts'
+import { generateSpec, model } from './generate.ts'
 import { buildSystemPrompt, buildUserPrompt } from './prompt.ts'
 
 const mockAi = (...texts: string[]) => {
@@ -20,9 +20,14 @@ const mockAi = (...texts: string[]) => {
 const invalid = JSON.stringify({ ...mug, palette: [] })
 
 describe('prompts', () => {
-  it('converts the spec schema to JSON schema', () => {
-    expect(responseJsonSchema.type).toBe('object')
-    expect(responseJsonSchema).not.toHaveProperty('$schema')
+  it('documents the required JSON contract and primitive fields in the system prompt', () => {
+    for (const assetType of ['prop', 'character'] as const) {
+      const sys = buildSystemPrompt(assetType)
+      expect(sys).toContain('paletteIndex')
+      expect(sys).toContain('taper')
+      expect(sys).toContain('tube')
+      expect(sys).toContain('segments')
+    }
   })
 
   it('includes slider values in the user prompt', () => {
@@ -35,7 +40,7 @@ describe('prompts', () => {
   })
 
   it('includes few-shot examples in the system prompt', () => {
-    expect(buildSystemPrompt()).toContain('Wooden Crate')
+    expect(buildSystemPrompt()).toContain('Toadstool Mushroom')
   })
 
   it('builds character system and user prompts with character rules and budget', () => {
@@ -45,14 +50,23 @@ describe('prompts', () => {
     expect(sys).toContain('64')
     expect(sys).toContain('capsule')
     expect(sys).toContain('LeftUpperArm')
+    expect(sys).toContain('Nintendo')
     expect(sys).toContain('Golden Puppy')
-    expect(sys).toContain('Low-Poly Knight')
-    expect(sys).toContain('Scout Robot')
+    expect(sys).toContain('Chibi Bear')
 
     const user = buildUserPrompt('goblin warrior', { ...defaultSettings, assetType: 'character', platform: 'desktop' })
     expect(user).toContain('character')
     expect(user).toContain('4,000')
-    expect(user).toContain('quadrupeds')
+    expect(user).toContain('X=0 symmetry')
+  })
+
+  it('defaults to rounded calibration and avoids character-only details on props', () => {
+    const defaultCal = buildPromptCalibration('cozy chest', defaultSettings)
+    expect(defaultCal.tags.roundness).toBe('rounded')
+
+    const intricateProp = buildPromptCalibration('teapot', { ...defaultSettings, assetType: 'prop', detail: 0.8 })
+    expect(intricateProp.directives.detail).not.toContain('paws')
+    expect(intricateProp.directives.detail).not.toMatch(/\btail\b/)
   })
 
   it('calibrates reference-image depth and rounded capsule guidance', () => {
@@ -171,7 +185,7 @@ describe('generateSpec', () => {
     const charSettings = { ...defaultSettings, assetType: 'character' as const }
     await expect(generateSpec(ai, 'knight', charSettings)).resolves.toEqual(knight)
     expect(ai.models.generateContent).toHaveBeenCalledTimes(2)
-    expect(ai.models.generateContent.mock.calls[0][0].config.systemInstruction).toContain('Low-Poly Knight')
+    expect(ai.models.generateContent.mock.calls[0][0].config.systemInstruction).toContain('Chibi Bear')
     expect(ai.models.generateContent.mock.calls[1][0].contents[2].parts[0].text).toContain('assetType')
   })
 
@@ -183,9 +197,66 @@ describe('generateSpec', () => {
     const call = ai.models.generateContent.mock.calls[0][0]
     expect(model).toBe('gemini-3.5-flash')
     expect(call.model).toBe('gemini-3.5-flash')
+    expect(call.config.responseMimeType).toBe('application/json')
+    expect(call.config.responseJsonSchema).toBeUndefined()
+    expect(call.config.responseSchema).toBeUndefined()
     expect(call.config.seed).toBe(777)
     expect(call.config.thinkingConfig).toEqual({ thinkingLevel: ThinkingLevel.MEDIUM })
+    expect(call.config.httpOptions).toEqual({ timeout: 90_000 })
     expect(call.contents[0].parts[0].text).toBe(calibration.calibratedPrompt)
+  })
+
+  it('normalizes recoverable palette color formats without retrying', async () => {
+    const recoverable = {
+      ...mug,
+      palette: [' #abc ', 'd9a066', '0x112233', '#445566ff', 'rgb(255, 128, 0)', '#d97d38 (wood)', '#d97d38struct', 'warm tan: #a86636'],
+    }
+    const ai = mockAi(JSON.stringify(recoverable))
+    const result = await generateSpec(ai, 'mug', defaultSettings)
+    expect(result.palette).toEqual(['#aabbcc', '#d9a066', '#112233', '#445566', '#ff8000', '#d97d38', '#d97d38', '#a86636'])
+    expect(ai.models.generateContent).toHaveBeenCalledOnce()
+  })
+
+  it('parses markdown-fenced JSON responses without retrying', async () => {
+    const ai = mockAi(`\`\`\`json\n${JSON.stringify(mug)}\n\`\`\``)
+    await expect(generateSpec(ai, 'mug', defaultSettings)).resolves.toEqual(mug)
+    expect(ai.models.generateContent).toHaveBeenCalledOnce()
+  })
+
+  it('still rejects and retries on non-color or invalid-length hex palette strings', async () => {
+    const badPalette = { ...mug, palette: ['gold', '#12345', '#1234567'] }
+    const ai = mockAi(JSON.stringify(badPalette), JSON.stringify(mug))
+    await expect(generateSpec(ai, 'mug', defaultSettings)).resolves.toEqual(mug)
+    expect(ai.models.generateContent).toHaveBeenCalledTimes(2)
+    const retryMsg = ai.models.generateContent.mock.calls[1][0].contents[2].parts[0].text
+    expect(retryMsg).toContain('palette.0')
+    expect(retryMsg).toContain('palette.1')
+    expect(retryMsg).toContain('palette.2')
+  })
+
+  it('preserves candidate model content and nudges seed on retry', async () => {
+    const candidateContent = {
+      role: 'model',
+      parts: [{ thoughtSignature: 'sig-1', text: invalid }],
+    }
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: invalid, candidates: [{ content: candidateContent }] })
+      .mockResolvedValueOnce({ text: JSON.stringify(mug) })
+    const ai = { models: { generateContent } } as never as Parameters<typeof generateSpec>[0]
+
+    await expect(generateSpec(ai, 'mug', { ...defaultSettings, seed: 777 })).resolves.toEqual(mug)
+    expect(generateContent).toHaveBeenCalledTimes(2)
+    expect(generateContent.mock.calls[0][0].config.seed).toBe(777)
+    expect(generateContent.mock.calls[1][0].config.seed).toBe(778)
+    expect(generateContent.mock.calls[1][0].contents[1]).toEqual(candidateContent)
+  })
+
+  it('forwards an AbortSignal to config.abortSignal', async () => {
+    const controller = new AbortController()
+    const ai = mockAi(JSON.stringify(mug))
+    await expect(generateSpec(ai, 'mug', defaultSettings, undefined, undefined, controller.signal)).resolves.toEqual(mug)
+    expect(ai.models.generateContent.mock.calls[0][0].config.abortSignal).toBe(controller.signal)
   })
 })
 

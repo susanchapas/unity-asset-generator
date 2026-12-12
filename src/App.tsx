@@ -10,10 +10,12 @@ import { assetSpecSchema, assetTypes, maxPartsByAssetType, type AssetSpec, type 
 import { defaultSettings, getPlatformBudget, platformBudgets, type ReferenceImage, type Settings } from './spec/contracts'
 import { formatBytes } from './ui/format'
 import { imageUrl, loadReferenceImage } from './ui/referenceImage'
+import bear from './spec/samples/bear.json'
 import crate from './spec/samples/crate.json'
 import knight from './spec/samples/knight.json'
 import lamp from './spec/samples/lamp.json'
 import mug from './spec/samples/mug.json'
+import mushroom from './spec/samples/mushroom.json'
 import puppy from './spec/samples/puppy.json'
 import robot from './spec/samples/robot.json'
 import rock from './spec/samples/rock.json'
@@ -48,16 +50,18 @@ import sparklesIcon from './assets/icons/sparkles.svg'
 import zoomInIcon from './assets/icons/zoom-in.svg'
 import zoomOutIcon from './assets/icons/zoom-out.svg'
 
-type SampleKey = 'crate' | 'mug' | 'tree' | 'lamp' | 'rock' | 'knight' | 'robot' | 'puppy'
+type SampleKey = 'mushroom' | 'crate' | 'mug' | 'tree' | 'lamp' | 'rock' | 'puppy' | 'bear' | 'knight' | 'robot'
 const samples: Record<SampleKey, AssetSpec> = {
+  mushroom: assetSpecSchema.parse(mushroom),
   crate: assetSpecSchema.parse(crate),
   mug: assetSpecSchema.parse(mug),
   tree: assetSpecSchema.parse(tree),
   lamp: assetSpecSchema.parse(lamp),
   rock: assetSpecSchema.parse(rock),
+  puppy: assetSpecSchema.parse(puppy),
+  bear: assetSpecSchema.parse(bear),
   knight: assetSpecSchema.parse(knight),
   robot: assetSpecSchema.parse(robot),
-  puppy: assetSpecSchema.parse(puppy),
 }
 type Format = 'glb' | 'obj' | 'json'
 const formats: Record<Format, string> = { glb: 'GLB', obj: 'OBJ', json: 'JSON' }
@@ -181,7 +185,7 @@ function Stage({ object, spec, assetId, offset, triangles, budget, materialLabel
   }, [editing, onSelectPart])
   return <div className="stage" onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY } }}>
     <Canvas camera={{ position: views.home, fov: 35 }} dpr={[1, 2]} onPointerMissed={miss}>
-      <ambientLight intensity={1.4} /><directionalLight position={[4, 6, 4]} intensity={2.4} /><directionalLight position={[-4, 2, -2]} intensity={0.7} color="#d8f5b0" />
+      <hemisphereLight args={['#fff9f0', '#b8c4dc', 1.15]} /><directionalLight position={[4, 6, 4]} intensity={1.65} color="#fff7eb" /><directionalLight position={[-4, 3, -3]} intensity={0.55} color="#d6e6ff" />
       <primitive object={object} onClick={pick} />
       {part && mesh instanceof Mesh && <PartEditor key={partIndex} mesh={mesh} part={part} offset={offset} mode={mode} onEdit={(edit) => onEditPart(partIndex!, edit)} />}
       <ContactShadows position={[0, -0.01, 0]} opacity={0.45} scale={8} blur={2.2} far={3.5} />
@@ -245,8 +249,8 @@ function Selector({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function App() {
-  const [selected, setSelected] = useState<SampleKey | null>('tree')
-  const [spec, setSpec] = useState<AssetSpec>(samples.tree)
+  const [selected, setSelected] = useState<SampleKey | null>('mushroom')
+  const [spec, setSpec] = useState<AssetSpec>(samples.mushroom)
   const [assetId, setAssetId] = useState(0)
   const [partIndex, setPartIndex] = useState<number | null>(null)
   const [prompt, setPrompt] = useState('')

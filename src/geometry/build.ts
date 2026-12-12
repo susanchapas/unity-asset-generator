@@ -135,19 +135,29 @@ function applyPivot(geometries: BufferGeometry[], parts: Part[], pivot: AssetSpe
   return offset.toArray()
 }
 
-/** Builds every part, then lowers segment counts of the largest parts until the platform budget is met. */
+/** Builds every part, then lowers segment counts of the highest triangle-density parts until the platform budget is met. */
 export function buildAsset(spec: AssetSpec, settings: Settings): BuiltAsset {
   const budget = getPlatformBudget(settings.platform, spec.assetType)
   const segments = spec.parts.map((part) => scaledSegments(part, settings.detail))
   const geometries = spec.parts.map((part, i) => buildPart(part, i, segments[i], settings))
   const triangles = geometries.map(triangleCount)
+  const partScale = spec.parts.map((part) => {
+    const [sx, sy, sz] = part.size
+    return Math.sqrt(sx * sy + sy * sz + sz * sx)
+  })
 
   const total = () => triangles.reduce((sum, n) => sum + n, 0)
   while (total() > budget) {
     let target = -1
+    let maxDensity = -1
     spec.parts.forEach((part, i) => {
       const reducible = part.primitive !== 'box' && segments[i] > MIN_SEGMENTS
-      if (reducible && (target < 0 || triangles[i] > triangles[target])) target = i
+      if (!reducible) return
+      const density = triangles[i] / partScale[i]
+      if (density > maxDensity) {
+        maxDensity = density
+        target = i
+      }
     })
     if (target < 0) break
     segments[target]--

@@ -4,7 +4,7 @@ import { assetSpecSchema } from './schema'
 const samples = import.meta.glob<{ default: unknown }>('./samples/*.json', { eager: true })
 
 describe('sample specs', () => {
-  it('has eight samples', () => expect(Object.keys(samples)).toHaveLength(8))
+  it('has ten samples', () => expect(Object.keys(samples)).toHaveLength(10))
 
   it.each(Object.entries(samples))('%s is valid', (_, mod) => {
     const result = assetSpecSchema.safeParse(mod.default)
@@ -15,6 +15,16 @@ describe('sample specs', () => {
     const spec = structuredClone(samples['./samples/crate.json'].default) as { parts: { paletteIndex: number }[] }
     spec.parts[0].paletteIndex = 99
     expect(assetSpecSchema.safeParse(spec).success).toBe(false)
+  })
+
+  it('normalizes loose hex colors and rejects non-hex colors', () => {
+    const spec = structuredClone(samples['./samples/crate.json'].default) as { palette: string[] }
+    spec.palette = ['#ABC', 'a86636', '#a86636ff', ' #713D22 ', '#d97d38 (wood)', '#d97d38struct', 'warm tan: #a86636']
+    expect(assetSpecSchema.parse(spec).palette).toEqual(['#aabbcc', '#a86636', '#a86636', '#713d22', '#d97d38', '#d97d38', '#a86636'])
+    for (const bad of ['red', '#12345', '#1234567']) {
+      spec.palette = [bad]
+      expect(assetSpecSchema.safeParse(spec).success).toBe(false)
+    }
   })
 
   it('validates character assetType and rejects unknown assetType', () => {
